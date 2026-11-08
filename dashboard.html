@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>Smart Document Expiry Reminder</h1>
+    <h2>Welcome to Dashboard</h2>
+
+    <div class="dashboard">
+
+        <div class="card">
+            <h3>Total Documents</h3>
+            <p>{{ total_documents }}</p>
+        </div>
+
+        <div class="card">
+            <h3>Expired Documents</h3>
+            <p>{{ expired_documents }}</p>
+        </div>
+
+        <div class="card">
+            <h3>Upcoming Expiry</h3>
+            <p>{{ upcoming_documents }}</p>
+        </div>
+
+    </div>
+
+    <br>
+
+    <a href="/add_document">
+        <button>Add New Document</button>
+    </a>
+
+    <a href="/documents">
+        <button>View Documents</button>
+    </a>
+
+    <a href="/logout">
+        <button>Logout</button>
+    </a>
+
+</div>
+
+</body>
+</html>

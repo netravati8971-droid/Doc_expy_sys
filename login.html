@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Document Expiry System</title>
+    <link rel="stylesheet"
+    href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="login-container">
+    <h2>Smart Document Manager</h2>
+    <p>Manage your important documents</p>
+
+    <form action="/login" method="POST">
+
+        <label>Email Address</label>
+        <input type="email" name="email"
+        placeholder="Enter your email" required>
+
+        <label>Password</label>
+        <input type="password" name="password"
+        placeholder="Enter password" required>
+
+        <button type="submit">Login</button>
+
+    </form>
+
+    <p>Don't have an account?
+       <a href="/register">Register</a>
+    </p>
+</div>
+
+</body>
+</html>

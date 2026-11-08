@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>My Documents</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>My Documents</h1>
+
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Document Name</th>
+            <th>Document Type</th>
+            <th>Issue Date</th>
+            <th>Expiry Date</th>
+            <th>Status</th>
+        </tr>
+
+        {% for doc in documents %}
+        <tr>
+            <td>{{ doc.document_name }}</td>
+            <td>{{ doc.document_type }}</td>
+            <td>{{ doc.issue_date }}</td>
+            <td>{{ doc.expiry_date }}</td>
+            <td>{{ doc.status }}</td>
+        </tr>
+        {% endfor %}
+
+    </table>
+
+    <br>
+
+    <a href="/add_document">Add New Document</a>
+    <br><br>
+    <a href="/dashboard">Back to Dashboard</a>
+
+</div>
+
+</body>
+</html>
