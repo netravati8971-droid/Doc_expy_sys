@@ -1,45 +1,611 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Register - DocuCare</title>
-    <link rel="stylesheet"
-    href="{{ url_for('static', filename='css/style.css') }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Create Account | DocuAlert</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #fff7ed;
+    font-family: 'Inter', sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 25px;
+}
+
+.register-container {
+    width: 100%;
+    max-width: 1150px;
+    display: grid;
+    grid-template-columns: 0.9fr 1.1fr;
+    background: white;
+    border-radius: 25px;
+    overflow: hidden;
+    box-shadow: 0 15px 55px rgba(120,53,15,.10);
+}
+
+.welcome-panel {
+    background: linear-gradient(145deg,#f97316,#c2410c);
+    color: white;
+    padding: 50px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.brand {
+    font-size: 27px;
+    font-weight: 800;
+}
+
+.welcome-content h1 {
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1.3;
+}
+
+.welcome-content p {
+    color: #ffedd5;
+    line-height: 1.8;
+}
+
+.feature {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 23px;
+    color: #fff7ed;
+    font-size: 14px;
+}
+
+.feature i {
+    font-size: 20px;
+}
+
+.welcome-icon {
+    text-align: center;
+    font-size: 90px;
+    margin: 30px 0;
+}
+
+.register-panel {
+    padding: 45px 50px;
+}
+
+.register-panel h2 {
+    font-weight: 800;
+    font-size: 29px;
+    color: #292524;
+}
+
+.subtitle {
+    color: #78716c;
+    font-size: 13px;
+    margin: 10px 0 25px;
+}
+
+.form-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #44403c;
+}
+
+.input-group {
+    border: 1px solid #e7e5e4;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 15px;
+}
+
+.input-group:focus-within {
+    border-color: #f97316;
+    box-shadow: 0 0 0 3px #ffedd5;
+}
+
+.input-group-text {
+    background: white;
+    border: none;
+    color: #f97316;
+    padding-left: 13px;
+}
+
+.form-control {
+    border: none;
+    box-shadow: none !important;
+    padding: 12px 10px;
+    font-size: 13px;
+}
+
+.password-toggle {
+    background: white;
+    border: none;
+    padding: 0 14px;
+    color: #78716c;
+    cursor: pointer;
+}
+
+.strength-container {
+    margin-top: -8px;
+    margin-bottom: 15px;
+}
+
+.strength-bar {
+    height: 5px;
+    background: #e7e5e4;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.strength-fill {
+    height: 100%;
+    width: 0%;
+    transition: .3s;
+}
+
+.strength-text {
+    font-size: 11px;
+    color: #78716c;
+    margin-top: 5px;
+}
+
+.terms {
+    font-size: 12px;
+    color: #57534e;
+    margin: 15px 0;
+}
+
+.form-check-input:checked {
+    background-color: #f97316;
+    border-color: #f97316;
+}
+
+.register-btn {
+    width: 100%;
+    background: #f97316;
+    color: white;
+    padding: 13px;
+    border: none;
+    border-radius: 10px;
+    font-weight: 700;
+    transition: .3s;
+}
+
+.register-btn:hover {
+    background: #ea580c;
+    transform: translateY(-2px);
+}
+
+.login-link {
+    text-align: center;
+    margin-top: 20px;
+    font-size: 13px;
+    color: #78716c;
+}
+
+a {
+    color: #ea580c;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a:hover {
+    color: #c2410c;
+}
+
+.error-message {
+    color: #dc2626;
+    font-size: 11px;
+    display: none;
+    margin-top: -10px;
+    margin-bottom: 10px;
+}
+
+@media(max-width:800px) {
+    .register-container {
+        grid-template-columns: 1fr;
+    }
+
+    .welcome-panel {
+        padding: 30px;
+    }
+
+    .welcome-content h1 {
+        font-size: 27px;
+    }
+
+    .welcome-icon {
+        display: none;
+    }
+
+    .register-panel {
+        padding: 30px 23px;
+    }
+}
+
+</style>
 </head>
+
 <body>
 
-    <div class="login-container">
-        <h1>DocuCare</h1>
+<div class="register-container">
+
+    <!-- WELCOME SECTION -->
+
+    <section class="welcome-panel">
+
+        <div class="brand">
+            <i class="bi bi-shield-check"></i> DocuAlert
+        </div>
+
+        <div class="welcome-content">
+
+            <h1>Start Managing Your Documents Smarter.</h1>
+
+            <p>
+                Create your account and experience a smarter
+                way to organize, protect and track important documents.
+            </p>
+
+            <div class="feature">
+                <i class="bi bi-check-circle-fill"></i>
+                Smart Expiry Notifications
+            </div>
+
+            <div class="feature">
+                <i class="bi bi-check-circle-fill"></i>
+                Advanced OCR Document Scanning
+            </div>
+
+            <div class="feature">
+                <i class="bi bi-check-circle-fill"></i>
+                Secure Document Management
+            </div>
+
+            <div class="feature">
+                <i class="bi bi-check-circle-fill"></i>
+                Document Renewal History
+            </div>
+
+            <div class="welcome-icon">
+                <i class="bi bi-folder-check"></i>
+            </div>
+
+        </div>
+
+        <small>Smart Document Expiry Reminder System</small>
+
+    </section>
+
+
+    <!-- REGISTER FORM -->
+
+    <section class="register-panel">
+
         <h2>Create Account</h2>
-        <p>Smart Document Expiry Reminder System</p>
 
-        <form action="/register" method="POST">
+        <p class="subtitle">
+            Join DocuAlert and keep your documents organized.
+        </p>
 
-            <label>Full Name</label>
-            <input type="text" name="name"
-            placeholder="Enter your full name" required>
+        <form id="registerForm" action="/register" method="POST">
 
-            <label>Email Address</label>
-            <input type="email" name="email"
-            placeholder="Enter your email" required>
+            <!-- FULL NAME -->
 
-            <label>Password</label>
-            <input type="password" name="password"
-            placeholder="Create a password" required>
+            <label class="form-label">Full Name</label>
 
-            <label>Confirm Password</label>
-            <input type="password" name="confirm_password"
-            placeholder="Confirm your password" required>
+            <div class="input-group">
+                <span class="input-group-text">
+                    <i class="bi bi-person"></i>
+                </span>
 
-            <button type="submit">Register</button>
+                <input type="text"
+                       class="form-control"
+                       name="name"
+                       id="name"
+                       placeholder="Enter your full name"
+                       minlength="2"
+                       maxlength="80"
+                       required>
+            </div>
+
+
+            <!-- EMAIL -->
+
+            <label class="form-label">Email Address</label>
+
+            <div class="input-group">
+                <span class="input-group-text">
+                    <i class="bi bi-envelope"></i>
+                </span>
+
+                <input type="email"
+                       class="form-control"
+                       name="email"
+                       id="email"
+                       placeholder="Enter your email"
+                       required>
+            </div>
+
+
+            <!-- PHONE -->
+
+            <label class="form-label">Phone Number</label>
+
+            <div class="input-group">
+                <span class="input-group-text">
+                    <i class="bi bi-telephone"></i>
+                </span>
+
+                <input type="tel"
+                       class="form-control"
+                       name="phone"
+                       id="phone"
+                       placeholder="Enter 10 digit phone number"
+                       pattern="[0-9]{10}"
+                       maxlength="10"
+                       required>
+            </div>
+
+
+            <!-- PASSWORD -->
+
+            <label class="form-label">Password</label>
+
+            <div class="input-group">
+
+                <span class="input-group-text">
+                    <i class="bi bi-lock"></i>
+                </span>
+
+                <input type="password"
+                       class="form-control"
+                       name="password"
+                       id="password"
+                       placeholder="Create a strong password"
+                       minlength="8"
+                       required>
+
+                <button type="button"
+                        class="password-toggle"
+                        onclick="togglePassword('password','eye1')">
+
+                    <i class="bi bi-eye" id="eye1"></i>
+
+                </button>
+
+            </div>
+
+            <div class="strength-container">
+
+                <div class="strength-bar">
+                    <div class="strength-fill" id="strengthFill"></div>
+                </div>
+
+                <p class="strength-text" id="strengthText">
+                    Password strength
+                </p>
+
+            </div>
+
+
+            <!-- CONFIRM PASSWORD -->
+
+            <label class="form-label">Confirm Password</label>
+
+            <div class="input-group">
+
+                <span class="input-group-text">
+                    <i class="bi bi-shield-lock"></i>
+                </span>
+
+                <input type="password"
+                       class="form-control"
+                       id="confirmPassword"
+                       name="confirm_password"
+                       placeholder="Re-enter your password"
+                       required>
+
+                <button type="button"
+                        class="password-toggle"
+                        onclick="togglePassword('confirmPassword','eye2')">
+
+                    <i class="bi bi-eye" id="eye2"></i>
+
+                </button>
+
+            </div>
+
+            <p class="error-message" id="matchError">
+                Passwords do not match.
+            </p>
+
+
+            <!-- TERMS -->
+
+            <div class="terms">
+
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="terms"
+                       required>
+
+                <label for="terms">
+                    I agree to the
+                    <a href="#" onclick="showTerms(event)">Terms & Conditions</a>
+                    and Privacy Policy.
+                </label>
+
+            </div>
+
+
+            <!-- SUBMIT -->
+
+            <button type="submit"
+                    class="register-btn"
+                    id="registerButton">
+
+                Create My Account
+                <i class="bi bi-arrow-right"></i>
+
+            </button>
 
         </form>
 
-        <p>Already have an account?
-            <a href="/">Login Here</a>
-        </p>
-    </div>
+
+        <div class="login-link">
+
+            Already have an account?
+
+            <a href="{{ url_for('home') }}">Sign In</a>
+
+        </div>
+
+    </section>
+
+</div>
+
+
+<script>
+
+// SHOW / HIDE PASSWORD
+
+function togglePassword(inputId, eyeId) {
+
+    const input = document.getElementById(inputId);
+    const eye = document.getElementById(eyeId);
+
+    if(input.type === "password") {
+
+        input.type = "text";
+        eye.classList.replace("bi-eye","bi-eye-slash");
+
+    } else {
+
+        input.type = "password";
+        eye.classList.replace("bi-eye-slash","bi-eye");
+
+    }
+}
+
+
+// PASSWORD STRENGTH
+
+const passwordInput = document.getElementById("password");
+
+passwordInput.addEventListener("input", function() {
+
+    const value = passwordInput.value;
+
+    let score = 0;
+
+    if(value.length >= 8) score++;
+    if(/[A-Z]/.test(value)) score++;
+    if(/[a-z]/.test(value)) score++;
+    if(/[0-9]/.test(value)) score++;
+    if(/[^A-Za-z0-9]/.test(value)) score++;
+
+    const fill = document.getElementById("strengthFill");
+    const text = document.getElementById("strengthText");
+
+    const widths = [0,20,40,60,80,100];
+
+    fill.style.width = widths[score] + "%";
+
+    const labels = [
+        "Password strength",
+        "Very Weak",
+        "Weak",
+        "Fair",
+        "Good",
+        "Strong"
+    ];
+
+    text.textContent = labels[score];
+
+    const colors = [
+        "#e7e5e4",
+        "#dc2626",
+        "#ea580c",
+        "#eab308",
+        "#16a34a",
+        "#15803d"
+    ];
+
+    fill.style.background = colors[score];
+
+});
+
+
+// PASSWORD MATCH VALIDATION
+
+const confirmInput = document.getElementById("confirmPassword");
+
+function checkPasswordMatch() {
+
+    const error = document.getElementById("matchError");
+
+    if(confirmInput.value && confirmInput.value !== passwordInput.value) {
+
+        error.style.display = "block";
+
+    } else {
+
+        error.style.display = "none";
+
+    }
+}
+
+passwordInput.addEventListener("input", checkPasswordMatch);
+confirmInput.addEventListener("input", checkPasswordMatch);
+
+
+// REGISTRATION VALIDATION
+
+document.getElementById("registerForm").addEventListener("submit", function(e) {
+
+    if(passwordInput.value.length < 8 ||
+       passwordInput.value !== confirmInput.value) {
+
+        e.preventDefault();
+        checkPasswordMatch();
+        return;
+
+    }
+
+    const button = document.getElementById("registerButton");
+
+    button.disabled = true;
+    button.innerHTML =
+        '<span class="spinner-border spinner-border-sm"></span> Creating Account...';
+
+});
+
+
+// TERMS INFORMATION
+
+function showTerms(event) {
+
+    event.preventDefault();
+
+    alert("Please use your documents responsibly. Your account information should remain private. Full terms will be provided in the application.");
+
+}
+
+</script>
 
 </body>
 </html>
