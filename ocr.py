@@ -3,6 +3,7 @@ import os
 import shutil
 import pytesseract
 import pymupdf
+from PIL import Image
 
 if os.name == "nt":
     pytesseract.pytesseract.tesseract_cmd = (
