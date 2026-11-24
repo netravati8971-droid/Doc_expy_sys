@@ -1109,8 +1109,23 @@ def test_reminder():
 
 # START APPLICATION
 # Initialize database when the application starts
+
 init_db()
 
+# DATABASE DEBUG INFORMATION
+print("DATABASE PATH:", DB_PATH)
+
+conn = get_db()
+
+tables = conn.execute("""
+    SELECT name
+    FROM sqlite_master
+    WHERE type = 'table'
+""").fetchall()
+
+print("DATABASE TABLES:", [row["name"] for row in tables])
+
+conn.close()
 
 if __name__ == "__main__":
 
