@@ -1094,8 +1094,8 @@ def start_scheduler():
     scheduler.start()
 
     app.logger.info("DocuAlert scheduler started. Daily time: 9:00 AM IST")
-
-
+    start_scheduler()
+    
 # =========================================================
 # APPLICATION STARTUP
 # =========================================================
