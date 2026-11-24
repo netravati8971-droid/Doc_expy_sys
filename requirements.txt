@@ -1,0 +1,8 @@
+
+Flask
+APScheduler
+pytesseract
+Pillow
+PyMuPDF
+reportlab
+gunicorn

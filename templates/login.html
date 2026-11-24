@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login | DocuAlert</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #fff7ef;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 25px;
+}
+
+.container {
+    width: 100%;
+    max-width: 1100px;
+    min-height: 650px;
+    display: flex;
+    background: white;
+    border-radius: 25px;
+    overflow: hidden;
+    box-shadow: 0 10px 35px rgba(0,0,0,0.08);
+}
+
+.left-panel {
+    width: 50%;
+    background: linear-gradient(135deg, #ff7900, #c94300);
+    color: white;
+    padding: 55px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.brand {
+    font-size: 28px;
+    font-weight: bold;
+}
+
+.left-panel h1 {
+    font-size: 38px;
+    line-height: 1.3;
+}
+
+.left-panel p {
+    font-size: 17px;
+    line-height: 1.8;
+}
+
+.icons {
+    font-size: 85px;
+    text-align: center;
+    margin: 30px 0;
+}
+
+.footer {
+    font-size: 13px;
+}
+
+.right-panel {
+    width: 50%;
+    padding: 55px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.right-panel h1 {
+    font-size: 32px;
+    margin-bottom: 10px;
+}
+
+.subtitle {
+    color: #777;
+    margin-bottom: 35px;
+}
+
+label {
+    display: block;
+    margin-bottom: 10px;
+    font-weight: bold;
+}
+
+.input-box {
+    margin-bottom: 25px;
+}
+
+input[type="email"],
+input[type="password"] {
+    width: 100%;
+    padding: 16px;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    font-size: 15px;
+}
+
+.options {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    font-size: 14px;
+}
+
+.options a,
+.create-account a {
+    color: #e86500;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.sign-in {
+    width: 100%;
+    padding: 17px;
+    background: linear-gradient(90deg, #ff7900, #ff6500);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.sign-in:hover {
+    opacity: 0.9;
+}
+
+.or {
+    text-align: center;
+    margin: 30px 0;
+    color: #999;
+}
+
+.create-account {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.security {
+    text-align: center;
+    font-size: 13px;
+    color: #777;
+}
+
+.language-box {
+    position: fixed;
+    top: 20px;
+    right: 25px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: white;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid #eee;
+    z-index: 10;
+}
+
+.language-box select {
+    border: none;
+    outline: none;
+    font-size: 15px;
+    background: transparent;
+    cursor: pointer;
+    max-width: 190px;
+}
+
+@media(max-width:800px) {
+    .container {
+        flex-direction: column;
+    }
+
+    .left-panel,
+    .right-panel {
+        width: 100%;
+        padding: 30px;
+    }
+
+    .left-panel h1 {
+        font-size: 28px;
+    }
+
+    .right-panel h1 {
+        font-size: 26px;
+    }
+
+    .language-box {
+        top: 10px;
+        right: 10px;
+    }
+
+    body {
+        padding-top: 65px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<!-- LANGUAGE SELECTOR -->
+<div class="language-box">
+    <span>🌐</span>
+    <select id="languageSelect" onchange="changeLanguage()">
+        <option value="en">English</option>
+        <option value="kn">ಕನ್ನಡ (Kannada)</option>
+        <option value="hi">हिन्दी (Hindi)</option>
+        <option value="te">తెలుగు (Telugu)</option>
+        <option value="ta">தமிழ் (Tamil)</option>
+        <option value="ml">മലയാളം (Malayalam)</option>
+        <option value="mr">मराठी (Marathi)</option>
+        <option value="bn">বাংলা (Bengali)</option>
+        <option value="gu">ગુજરાતી (Gujarati)</option>
+        <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+        <option value="ur">اردو (Urdu)</option>
+        <option value="es">Español (Spanish)</option>
+        <option value="fr">Français (French)</option>
+        <option value="de">Deutsch (German)</option>
+        <option value="ar">العربية (Arabic)</option>
+    </select>
+</div>
+
+<div class="container">
+
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+
+        <div class="brand">🛡 DocuAlert</div>
+
+        <div>
+            <h1 id="mainHeading">Your Documents.<br>Always Protected.</h1>
+
+            <p id="mainDescription">
+                Manage your important documents, track expiry dates
+                and receive smart reminders before it's too late.
+            </p>
+
+            <div class="icons">📄 🛡</div>
+        </div>
+
+        <div class="footer" id="projectName">
+            Smart Document Expiry Reminder & Management System
+        </div>
+
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+        {% with messages = get_flashed_messages() %}
+    {% if messages %}
+        {% for message in messages %}
+            <div style="color:#d35400; margin-bottom:15px;">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+        <h1 id="welcome">Welcome Back!</h1>
+
+        <p class="subtitle" id="subtitle">
+            Sign in to continue managing your documents.
+        </p>
+        <form action="{{ url_for('login') }}" method="POST">
+
+    <div class="input-box">
+        <label id="emailLabel">Email Address</label>
+        <input type="email"
+               id="email"
+               name="email"
+               placeholder="Enter your email"
+               required>
+    </div>
+
+    <div class="input-box">
+        <label id="passwordLabel">Password</label>
+        <input type="password"
+               id="password"
+               name="password"
+               placeholder="Enter your password"
+               required>
+    </div>
+
+    <button type="submit" class="sign-in" id="signIn">
+        Sign In →
+    </button>
+
+</form>
+
+
+        <div class="options">
+            <label style="font-weight:normal;">
+                <input type="checkbox" id="remember">
+                <span id="rememberText">Remember me</span>
+            </label>
+
+            <a href="#" id="forgot">Forgot Password?</a>
+        </div>
+
+
+        <div class="or" id="orText">OR</div>
+
+        <div class="create-account">
+            <span id="accountText">Don't have an account?</span>
+            <a href="{{ url_for('register') }}" id="createAccount">Create Account</a>
+        </div>
+
+        <div class="security" id="securityText">
+            🛡 Your information is protected with secure authentication.
+        </div>
+
+    </div>
+</div>
+
+<script>
+
+const translations = {
+
+en: {
+heading: "Your Documents.<br>Always Protected.",
+description: "Manage your important documents, track expiry dates and receive smart reminders before it's too late.",
+project: "Smart Document Expiry Reminder & Management System",
+welcome: "Welcome Back!",
+subtitle: "Sign in to continue managing your documents.",
+email: "Email Address",
+emailPlaceholder: "Enter your email",
+password: "Password",
+passwordPlaceholder: "Enter your password",
+remember: "Remember me",
+forgot: "Forgot Password?",
+signIn: "Sign In →",
+or: "OR",
+account: "Don't have an account?",
+create: "Create Account",
+security: "🛡 Your information is protected with secure authentication."
+},
+
+kn: {
+heading: "ನಿಮ್ಮ ದಾಖಲೆಗಳು.<br>ಯಾವಾಗಲೂ ಸುರಕ್ಷಿತ.",
+description: "ನಿಮ್ಮ ಪ್ರಮುಖ ದಾಖಲೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ, ಅವಧಿ ಮುಗಿಯುವ ದಿನಾಂಕಗಳನ್ನು ಗಮನಿಸಿ ಮತ್ತು ಸಮಯಕ್ಕೆ ಸರಿಯಾಗಿ ಸ್ಮಾರ್ಟ್ ಜ್ಞಾಪನೆಗಳನ್ನು ಪಡೆಯಿರಿ.",
+project: "ಸ್ಮಾರ್ಟ್ ದಾಖಲೆ ಅವಧಿ ಮುಕ್ತಾಯ ಜ್ಞಾಪನೆ ಮತ್ತು ನಿರ್ವಹಣಾ ವ್ಯವಸ್ಥೆ",
+welcome: "ಮತ್ತೆ ಸ್ವಾಗತ!",
+subtitle: "ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ನಿರ್ವಹಿಸಲು ಲಾಗಿನ್ ಮಾಡಿ.",
+email: "ಇಮೇಲ್ ವಿಳಾಸ",
+emailPlaceholder: "ನಿಮ್ಮ ಇಮೇಲ್ ನಮೂದಿಸಿ",
+password: "ಪಾಸ್‌ವರ್ಡ್",
+passwordPlaceholder: "ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ",
+remember: "ನನ್ನನ್ನು ನೆನಪಿಡಿ",
+forgot: "ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?",
+signIn: "ಲಾಗಿನ್ →",
+or: "ಅಥವಾ",
+account: "ಖಾತೆ ಇಲ್ಲವೇ?",
+create: "ಖಾತೆ ರಚಿಸಿ",
+security: "🛡 ನಿಮ್ಮ ಮಾಹಿತಿಯನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ರಕ್ಷಿಸಲಾಗಿದೆ."
+},
+
+hi: {
+heading: "आपके दस्तावेज़।<br>हमेशा सुरक्षित.",
+description: "अपने महत्वपूर्ण दस्तावेज़ों को प्रबंधित करें, समाप्ति तिथियों को ट्रैक करें और समय पर स्मार्ट रिमाइंडर प्राप्त करें।",
+project: "स्मार्ट दस्तावेज़ समाप्ति रिमाइंडर और प्रबंधन प्रणाली",
+welcome: "वापस स्वागत है!",
+subtitle: "अपने दस्तावेज़ों को प्रबंधित करने के लिए लॉगिन करें।",
+email: "ईमेल पता",
+emailPlaceholder: "अपना ईमेल दर्ज करें",
+password: "पासवर्ड",
+passwordPlaceholder: "अपना पासवर्ड दर्ज करें",
+remember: "मुझे याद रखें",
+forgot: "पासवर्ड भूल गए?",
+signIn: "लॉगिन →",
+or: "या",
+account: "खाता नहीं है?",
+create: "खाता बनाएं",
+security: "🛡 आपकी जानकारी सुरक्षित प्रमाणीकरण के साथ सुरक्षित है।"
+},
+
+te: {
+heading: "మీ పత్రాలు.<br>ఎల్లప్పుడూ సురక్షితం.",
+description: "మీ ముఖ్యమైన పత్రాలను నిర్వహించండి, గడువు తేదీలను ట్రాక్ చేయండి మరియు సకాలంలో రిమైండర్‌లను పొందండి.",
+project: "స్మార్ట్ డాక్యుమెంట్ గడువు రిమైండర్ మరియు నిర్వహణ వ్యవస్థ",
+welcome: "తిరిగి స్వాగతం!",
+subtitle: "మీ పత్రాలను నిర్వహించడానికి లాగిన్ చేయండి.",
+email: "ఇమెయిల్ చిరునామా",
+emailPlaceholder: "మీ ఇమెయిల్ నమోదు చేయండి",
+password: "పాస్‌వర్డ్",
+passwordPlaceholder: "మీ పాస్‌వర్డ్ నమోదు చేయండి",
+remember: "నన్ను గుర్తుంచుకోండి",
+forgot: "పాస్‌వర్డ్ మర్చిపోయారా?",
+signIn: "లాగిన్ →",
+or: "లేదా",
+account: "ఖాతా లేదా?",
+create: "ఖాతా సృష్టించండి",
+security: "🛡 మీ సమాచారం సురక్షితంగా రక్షించబడింది."
+},
+
+ta: {
+heading: "உங்கள் ஆவணங்கள்.<br>எப்போதும் பாதுகாப்பாக.",
+description: "உங்கள் முக்கிய ஆவணங்களை நிர்வகிக்கவும், காலாவதி தேதிகளை கண்காணிக்கவும் மற்றும் நினைவூட்டல்களைப் பெறவும்.",
+project: "ஸ்மார்ட் ஆவண காலாவதி நினைவூட்டல் மற்றும் மேலாண்மை அமைப்பு",
+welcome: "மீண்டும் வரவேற்கிறோம்!",
+subtitle: "உங்கள் ஆவணங்களை நிர்வகிக்க உள்நுழையவும்.",
+email: "மின்னஞ்சல் முகவரி",
+emailPlaceholder: "உங்கள் மின்னஞ்சலை உள்ளிடவும்",
+password: "கடவுச்சொல்",
+passwordPlaceholder: "உங்கள் கடவுச்சொல்லை உள்ளிடவும்",
+remember: "என்னை நினைவில் வைத்துக்கொள்",
+forgot: "கடவுச்சொல் மறந்துவிட்டீர்களா?",
+signIn: "உள்நுழைக →",
+or: "அல்லது",
+account: "கணக்கு இல்லையா?",
+create: "கணக்கை உருவாக்கவும்",
+security: "🛡 உங்கள் தகவல் பாதுகாப்பாக உள்ளது."
+},
+
+ml: {
+heading: "നിങ്ങളുടെ രേഖകൾ.<br>എപ്പോഴും സുരക്ഷിതം.",
+description: "നിങ്ങളുടെ പ്രധാനപ്പെട്ട രേഖകൾ കൈകാര്യം ചെയ്യുക, കാലാവധി തീയതികൾ ട്രാക്ക് ചെയ്യുക, സമയബന്ധിതമായ ഓർമ്മപ്പെടുത്തലുകൾ നേടുക.",
+project: "സ്മാർട്ട് ഡോക്യുമെന്റ് കാലാവധി ഓർമ്മപ്പെടുത്തൽ, മാനേജ്മെന്റ് സംവിധാനം",
+welcome: "വീണ്ടും സ്വാഗതം!",
+subtitle: "രേഖകൾ കൈകാര്യം ചെയ്യാൻ ലോഗിൻ ചെയ്യുക.",
+email: "ഇമെയിൽ വിലാസം",
+emailPlaceholder: "നിങ്ങളുടെ ഇമെയിൽ നൽകുക",
+password: "പാസ്‌വേഡ്",
+passwordPlaceholder: "നിങ്ങളുടെ പാസ്‌വേഡ് നൽകുക",
+remember: "എന്നെ ഓർമ്മിക്കുക",
+forgot: "പാസ്‌വേഡ് മറന്നോ?",
+signIn: "ലോഗിൻ →",
+or: "അല്ലെങ്കിൽ",
+account: "അക്കൗണ്ട് ഇല്ലേ?",
+create: "അക്കൗണ്ട് സൃഷ്ടിക്കുക",
+security: "🛡 നിങ്ങളുടെ വിവരങ്ങൾ സുരക്ഷിതമാണ്."
+},
+
+mr: {
+heading: "तुमची कागदपत्रे.<br>नेहमी सुरक्षित.",
+description: "तुमची महत्त्वाची कागदपत्रे व्यवस्थापित करा, समाप्ती तारखा ट्रॅक करा आणि वेळेवर स्मरणपत्रे मिळवा.",
+project: "स्मार्ट दस्तऐवज समाप्ती स्मरणपत्र आणि व्यवस्थापन प्रणाली",
+welcome: "पुन्हा स्वागत आहे!",
+subtitle: "तुमची कागदपत्रे व्यवस्थापित करण्यासाठी लॉगिन करा.",
+email: "ईमेल पत्ता",
+emailPlaceholder: "तुमचा ईमेल प्रविष्ट करा",
+password: "पासवर्ड",
+passwordPlaceholder: "तुमचा पासवर्ड प्रविष्ट करा",
+remember: "मला लक्षात ठेवा",
+forgot: "पासवर्ड विसरलात?",
+signIn: "लॉगिन →",
+or: "किंवा",
+account: "खाते नाही?",
+create: "खाते तयार करा",
+security: "🛡 तुमची माहिती सुरक्षित आहे."
+},
+
+bn: {
+heading: "আপনার নথি।<br>সর্বদা সুরক্ষিত.",
+description: "আপনার গুরুত্বপূর্ণ নথি পরিচালনা করুন, মেয়াদ শেষের তারিখ ট্র্যাক করুন এবং সময়মতো স্মার্ট রিমাইন্ডার পান।",
+project: "স্মার্ট ডকুমেন্ট মেয়াদ রিমাইন্ডার ও ম্যানেজমেন্ট সিস্টেম",
+welcome: "আবার স্বাগতম!",
+subtitle: "আপনার নথি পরিচালনা করতে লগইন করুন।",
+email: "ইমেল ঠিকানা",
+emailPlaceholder: "আপনার ইমেল লিখুন",
+password: "পাসওয়ার্ড",
+passwordPlaceholder: "আপনার পাসওয়ার্ড লিখুন",
+remember: "আমাকে মনে রাখুন",
+forgot: "পাসওয়ার্ড ভুলে গেছেন?",
+signIn: "লগইন →",
+or: "অথবা",
+account: "অ্যাকাউন্ট নেই?",
+create: "অ্যাকাউন্ট তৈরি করুন",
+security: "🛡 আপনার তথ্য নিরাপদভাবে সুরক্ষিত।"
+},
+
+gu: {
+heading: "તમારા દસ્તાવેજો.<br>હંમેશા સુરક્ષિત.",
+description: "તમારા મહત્વપૂર્ણ દસ્તાવેજોનું સંચાલન કરો, સમાપ્તિ તારીખો ટ્રૅક કરો અને સમયસર રિમાઇન્ડર મેળવો.",
+project: "સ્માર્ટ દસ્તાવેજ સમાપ્તિ રિમાઇન્ડર અને મેનેજમેન્ટ સિસ્ટમ",
+welcome: "ફરી સ્વાગત છે!",
+subtitle: "તમારા દસ્તાવેજોનું સંચાલન કરવા માટે લોગિન કરો.",
+email: "ઈમેલ સરનામું",
+emailPlaceholder: "તમારો ઈમેલ દાખલ કરો",
+password: "પાસવર્ડ",
+passwordPlaceholder: "તમારો પાસવર્ડ દાખલ કરો",
+remember: "મને યાદ રાખો",
+forgot: "પાસવર્ડ ભૂલી ગયા છો?",
+signIn: "લોગિન →",
+or: "અથવા",
+account: "એકાઉન્ટ નથી?",
+create: "એકાઉન્ટ બનાવો",
+security: "🛡 તમારી માહિતી સુરક્ષિત છે."
+},
+
+pa: {
+heading: "ਤੁਹਾਡੇ ਦਸਤਾਵੇਜ਼.<br>ਹਮੇਸ਼ਾ ਸੁਰੱਖਿਅਤ.",
+description: "ਆਪਣੇ ਮਹੱਤਵਪੂਰਨ ਦਸਤਾਵੇਜ਼ਾਂ ਦਾ ਪ੍ਰਬੰਧ ਕਰੋ, ਮਿਆਦ ਦੀਆਂ ਤਾਰੀਖਾਂ ਨੂੰ ਟਰੈਕ ਕਰੋ ਅਤੇ ਸਮੇਂ ਸਿਰ ਰਿਮਾਈਂਡਰ ਪ੍ਰਾਪਤ ਕਰੋ.",
+project: "ਸਮਾਰਟ ਦਸਤਾਵੇਜ਼ ਮਿਆਦ ਰਿਮਾਈਂਡਰ ਅਤੇ ਪ੍ਰਬੰਧਨ ਸਿਸਟਮ",
+welcome: "ਜੀ ਆਇਆਂ ਨੂੰ!",
+subtitle: "ਆਪਣੇ ਦਸਤਾਵੇਜ਼ਾਂ ਦਾ ਪ੍ਰਬੰਧ ਕਰਨ ਲਈ ਲੌਗਇਨ ਕਰੋ.",
+email: "ਈਮੇਲ ਪਤਾ",
+emailPlaceholder: "ਆਪਣੀ ਈਮੇਲ ਦਰਜ ਕਰੋ",
+password: "ਪਾਸਵਰਡ",
+passwordPlaceholder: "ਆਪਣਾ ਪਾਸਵਰਡ ਦਰਜ ਕਰੋ",
+remember: "ਮੈਨੂੰ ਯਾਦ ਰੱਖੋ",
+forgot: "ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ?",
+signIn: "ਲੌਗਇਨ →",
+or: "ਜਾਂ",
+account: "ਖਾਤਾ ਨਹੀਂ ਹੈ?",
+create: "ਖਾਤਾ ਬਣਾਓ",
+security: "🛡 ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਸੁਰੱਖਿਅਤ ਹੈ."
+},
+
+ur: {
+heading: "آپ کے دستاویزات۔<br>ہمیشہ محفوظ.",
+description: "اپنے اہم دستاویزات کا انتظام کریں، ختم ہونے کی تاریخوں کو ٹریک کریں اور بروقت یاد دہانیاں حاصل کریں۔",
+project: "اسمارٹ دستاویز کی میعاد یاد دہانی اور انتظامی نظام",
+welcome: "خوش آمدید!",
+subtitle: "اپنے دستاویزات کو منظم کرنے کے لیے لاگ ان کریں۔",
+email: "ای میل پتہ",
+emailPlaceholder: "اپنا ای میل درج کریں",
+password: "پاس ورڈ",
+passwordPlaceholder: "اپنا پاس ورڈ درج کریں",
+remember: "مجھے یاد رکھیں",
+forgot: "پاس ورڈ بھول گئے؟",
+signIn: "لاگ ان →",
+or: "یا",
+account: "اکاؤنٹ نہیں ہے؟",
+create: "اکاؤنٹ بنائیں",
+security: "🛡 آپ کی معلومات محفوظ ہیں۔"
+},
+
+es: {
+heading: "Tus documentos.<br>Siempre protegidos.",
+description: "Administra tus documentos importantes, controla las fechas de vencimiento y recibe recordatorios.",
+project: "Sistema inteligente de recordatorios y gestión de documentos",
+welcome: "¡Bienvenido de nuevo!",
+subtitle: "Inicia sesión para gestionar tus documentos.",
+email: "Correo electrónico",
+emailPlaceholder: "Introduce tu correo",
+password: "Contraseña",
+passwordPlaceholder: "Introduce tu contraseña",
+remember: "Recordarme",
+forgot: "¿Olvidaste tu contraseña?",
+signIn: "Iniciar sesión →",
+or: "O",
+account: "¿No tienes una cuenta?",
+create: "Crear cuenta",
+security: "🛡 Tu información está protegida."
+},
+
+fr: {
+heading: "Vos documents.<br>Toujours protégés.",
+description: "Gérez vos documents importants, suivez les dates d'expiration et recevez des rappels.",
+project: "Système intelligent de gestion et de rappel d'expiration des documents",
+welcome: "Bon retour !",
+subtitle: "Connectez-vous pour gérer vos documents.",
+email: "Adresse e-mail",
+emailPlaceholder: "Entrez votre e-mail",
+password: "Mot de passe",
+passwordPlaceholder: "Entrez votre mot de passe",
+remember: "Se souvenir de moi",
+forgot: "Mot de passe oublié ?",
+signIn: "Connexion →",
+or: "OU",
+account: "Vous n'avez pas de compte ?",
+create: "Créer un compte",
+security: "🛡 Vos informations sont protégées."
+},
+
+de: {
+heading: "Ihre Dokumente.<br>Immer geschützt.",
+description: "Verwalten Sie wichtige Dokumente, verfolgen Sie Ablaufdaten und erhalten Sie rechtzeitige Erinnerungen.",
+project: "Intelligentes Dokumentenablauf-Erinnerungs- und Verwaltungssystem",
+welcome: "Willkommen zurück!",
+subtitle: "Melden Sie sich an, um Ihre Dokumente zu verwalten.",
+email: "E-Mail-Adresse",
+emailPlaceholder: "E-Mail eingeben",
+password: "Passwort",
+passwordPlaceholder: "Passwort eingeben",
+remember: "Angemeldet bleiben",
+forgot: "Passwort vergessen?",
+signIn: "Anmelden →",
+or: "ODER",
+account: "Noch kein Konto?",
+create: "Konto erstellen",
+security: "🛡 Ihre Informationen sind sicher."
+},
+
+ar: {
+heading: "مستنداتك.<br>محفوظة دائمًا.",
+description: "قم بإدارة مستنداتك المهمة وتتبع تواريخ انتهاء الصلاحية واحصل على تذكيرات ذكية.",
+project: "نظام ذكي لتذكير انتهاء صلاحية المستندات وإدارتها",
+welcome: "مرحبًا بعودتك!",
+subtitle: "سجّل الدخول لمتابعة إدارة مستنداتك.",
+email: "عنوان البريد الإلكتروني",
+emailPlaceholder: "أدخل بريدك الإلكتروني",
+password: "كلمة المرور",
+passwordPlaceholder: "أدخل كلمة المرور",
+remember: "تذكرني",
+forgot: "نسيت كلمة المرور؟",
+signIn: "تسجيل الدخول →",
+or: "أو",
+account: "ليس لديك حساب؟",
+create: "إنشاء حساب",
+security: "🛡 معلوماتك محمية بشكل آمن."
+}
+
+};
+
+function changeLanguage() {
+
+    const lang = document.getElementById("languageSelect").value;
+    const t = translations[lang];
+
+    document.getElementById("mainHeading").innerHTML = t.heading;
+    document.getElementById("mainDescription").textContent = t.description;
+    document.getElementById("projectName").textContent = t.project;
+    document.getElementById("welcome").textContent = t.welcome;
+    document.getElementById("subtitle").textContent = t.subtitle;
+    document.getElementById("emailLabel").textContent = t.email;
+    document.getElementById("email").placeholder = t.emailPlaceholder;
+    document.getElementById("passwordLabel").textContent = t.password;
+    document.getElementById("password").placeholder = t.passwordPlaceholder;
+    document.getElementById("rememberText").textContent = t.remember;
+    document.getElementById("forgot").textContent = t.forgot;
+    document.getElementById("signIn").textContent = t.signIn;
+    document.getElementById("orText").textContent = t.or;
+    document.getElementById("accountText").textContent = t.account;
+    document.getElementById("createAccount").textContent = t.create;
+    document.getElementById("securityText").textContent = t.security;
+
+    document.documentElement.lang = lang;
+
+    document.documentElement.dir = (lang === "ar" || lang === "ur")
+        ? "rtl" : "ltr";
+}
+
+</script>
+
+</body>
+</html>

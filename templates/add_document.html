@@ -417,43 +417,51 @@ OCR will be connected to the Python backend.
 
 <!-- FAMILY VAULT -->
 
+<!-- FAMILY VAULT -->
+
 <div class="form-card">
 
-<div class="section-heading">
-<i class="bi bi-people"
-style="color:#f06432"></i>
-Family Document Management
+    <div class="section-heading">
+        <i class="bi bi-people" style="color:#f06432"></i>
+        Family Document Management
+    </div>
+
+    <div class="row g-3">
+
+        <div class="col-md-6">
+
+            <label class="form-label">Document Belongs To</label>
+
+            <select name="family_member_id" class="form-select">
+
+                <option value="">Myself</option>
+
+                {% for member in members %}
+                <option value="{{ member['id'] }}">
+                    {{ member['member_name'] }} -
+                    {{ member['relationship'] or 'Family Member' }}
+                </option>
+                {% endfor %}
+
+            </select>
+
+        </div>
+
+        <div class="col-md-6">
+
+            <label class="form-label">Document Description</label>
+
+            <input type="text"
+                   name="description"
+                   class="form-control"
+                   placeholder="Add short description">
+
+        </div>
+
+    </div>
 </div>
 
-<div class="row g-3">
 
-<div class="col-md-6">
-
-<label class="form-label">Document Belongs To</label>
-
-<select name="owner" class="form-select">
-<option value="Myself">Myself</option>
-<option value="Father">Father</option>
-<option value="Mother">Mother</option>
-<option value="Brother">Brother</option>
-<option value="Sister">Sister</option>
-<option value="Other">Other</option>
-</select>
-
-</div>
-
-<div class="col-md-6">
-
-<label class="form-label">Document Description</label>
-
-<input type="text" name="description"
-class="form-control"
-placeholder="Add short description">
-
-</div>
-
-</div>
-</div>
 
 <!-- REMINDER SETTINGS -->
 

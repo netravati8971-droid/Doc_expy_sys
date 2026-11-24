@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DocuAlert | My Documents</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+<style>
+body {
+    background: #fff7ed;
+    font-family: Arial, sans-serif;
+}
+.navbar {
+    background: #f97316;
+}
+.navbar-brand {
+    color: white;
+    font-weight: bold;
+    font-size: 23px;
+}
+.page-title {
+    color: #9a3412;
+    font-weight: bold;
+}
+.document-card {
+    background: white;
+    border: none;
+    border-radius: 15px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.07);
+    transition: 0.2s;
+}
+.document-card:hover {
+    transform: translateY(-3px);
+}
+.document-icon {
+    font-size: 35px;
+    color: #f97316;
+}
+.btn-orange {
+    background: #f97316;
+    color: white;
+    border: none;
+}
+.btn-orange:hover {
+    background: #ea580c;
+    color: white;
+}
+.filter-box {
+    background: white;
+    padding: 18px;
+    border-radius: 12px;
+    margin-bottom: 22px;
+}
+</style>
+</head>
+
+<body>
+
+<nav class="navbar navbar-dark">
+    <div class="container">
+        <a class="navbar-brand" href="{{ url_for('dashboard') }}">
+            <i class="bi bi-shield-check"></i> DocuAlert
+        </a>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-light">
+            <i class="bi bi-house"></i> Dashboard
+        </a>
+    </div>
+</nav>
+
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h2 class="page-title">
+                <i class="bi bi-folder2-open"></i> My Documents
+            </h2>
+            <p class="text-muted">Manage and monitor your important documents.</p>
+        </div>
+
+        <a href="{{ url_for('add_document') }}" class="btn btn-orange">
+            <i class="bi bi-plus-circle"></i> Add Document
+        </a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if documents %}
+
+    <!-- SEARCH AND FILTER -->
+    <div class="filter-box shadow-sm">
+        <div class="row g-3">
+
+            <div class="col-md-5">
+                <label class="form-label fw-bold">Search Document</label>
+                <input type="text" id="searchInput"
+                       class="form-control"
+                       placeholder="Search document name...">
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label fw-bold">Category</label>
+                <select id="categoryFilter" class="form-select">
+                    <option value="all">All Categories</option>
+                    {% for doc in documents %}
+                        <option value="{{ doc.category|lower }}">
+                            {{ doc.category }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Sort By</label>
+                <select id="sortFilter" class="form-select">
+                    <option value="default">Default Order</option>
+                    <option value="earliest">Earliest Expiry</option>
+                    <option value="latest">Latest Expiry</option>
+                    <option value="name">Document Name</option>
+                </select>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <strong id="documentCount">{{ documents|length }}</strong>
+        <span class="text-muted">documents found</span>
+    </div>
+
+    <!-- DOCUMENT CARDS -->
+    <div class="row g-4" id="documentList">
+
+        {% for doc in documents %}
+
+        <div class="col-md-6 col-lg-4 document-item"
+             data-name="{{ doc.document_name|lower }}"
+             data-category="{{ doc.category|lower }}"
+             data-expiry="{{ doc.expiry_date }}">
+
+            <div class="card document-card h-100">
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between">
+                        <i class="bi bi-file-earmark-text document-icon"></i>
+                        <span class="badge bg-warning text-dark">
+                            {{ doc.category }}
+                        </span>
+                    </div>
+
+                    <h5 class="mt-3 fw-bold document-name">
+                        {{ doc.document_name }}
+                        <div class="mt-2">
+    <small class="text-muted">
+        <i class="bi bi-person"></i> Belongs to:
+    </small>
+
+    <strong>
+        {{ doc.owner_name or 'Myself' }}
+    </strong>
+
+    {% if doc.owner_relationship %}
+        <small class="text-muted">
+            ({{ doc.owner_relationship }})
+        </small>
+    {% endif %}
+</div>
+                    </h5>
+
+                    <p class="text-muted mb-2">
+                        <i class="bi bi-calendar-event"></i>
+                        Expiry Date:
+                        <strong>{{ doc.expiry_date }}</strong>
+                    </p>
+
+                    <p class="mb-3">
+                        <strong>Status:</strong>
+                        <span class="expiry-status badge">Checking...</span>
+                    </p>
+
+                    {% if doc.file_name %}
+                    <a href="{{ url_for('renew_document', document_id=doc.id) }}"
+                    class="btn btn-outline-warning btn-sm">
+                    <i class="bi bi-arrow-repeat"></i> Renew
+                    </a>
+                    {% endif %}
+
+                    {% if doc.file_name %}
+                    <a href="{{ url_for('download_document', document_id=doc.id) }}"
+                       class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-download"></i> Download
+                    </a>
+                    {% endif %}
+
+                    <a href="{{ url_for('delete_document', document_id=doc.id) }}"
+                       class="btn btn-outline-danger btn-sm"
+                       onclick="return confirm('Are you sure you want to delete this document?');">
+                        <i class="bi bi-trash"></i> Delete
+                    </a>
+
+                </div>
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    <div id="noResults" class="alert alert-info mt-3" style="display:none;">
+        No matching documents found.
+    </div>
+
+    {% else %}
+
+    <div class="text-center bg-white rounded-4 p-5 shadow-sm">
+        <i class="bi bi-folder-x display-3 text-warning"></i>
+        <h4 class="mt-3">No Documents Found</h4>
+        <p class="text-muted">You have not added any documents yet.</p>
+        <a href="{{ url_for('add_document') }}" class="btn btn-orange">
+            Add Your First Document
+        </a>
+    </div>
+
+    {% endif %}
+
+</div>
+
+<script>
+const searchInput = document.getElementById("searchInput");
+const categoryFilter = document.getElementById("categoryFilter");
+const sortFilter = document.getElementById("sortFilter");
+const documentList = document.getElementById("documentList");
+
+function updateDocuments() {
+    if (!documentList) return;
+
+    const search = searchInput.value.toLowerCase();
+    const category = categoryFilter.value;
+    const items = Array.from(
+        documentList.querySelectorAll(".document-item")
+    );
+
+    items.forEach(item => {
+        const name = item.dataset.name;
+        const itemCategory = item.dataset.category;
+
+        const matchesSearch = name.includes(search);
+        const matchesCategory =
+            category === "all" || itemCategory === category;
+
+        item.style.display =
+            matchesSearch && matchesCategory ? "" : "none";
+    });
+
+    const visibleItems = items.filter(
+        item => item.style.display !== "none"
+    );
+
+    const sortValue = sortFilter.value;
+
+    visibleItems.sort((a, b) => {
+        if (sortValue === "earliest") {
+            return a.dataset.expiry.localeCompare(b.dataset.expiry);
+        }
+
+        if (sortValue === "latest") {
+            return b.dataset.expiry.localeCompare(a.dataset.expiry);
+        }
+
+        if (sortValue === "name") {
+            return a.dataset.name.localeCompare(b.dataset.name);
+        }
+
+        return 0;
+    });
+
+    visibleItems.forEach(item => documentList.appendChild(item));
+
+    document.getElementById("documentCount").textContent =
+        visibleItems.length;
+
+    document.getElementById("noResults").style.display =
+        visibleItems.length === 0 ? "block" : "none";
+}
+
+// Calculate expiry status
+document.querySelectorAll(".document-item").forEach(item => {
+    const expiry = new Date(item.dataset.expiry + "T00:00:00");
+    const today = new Date();
+
+    today.setHours(0, 0, 0, 0);
+
+    const daysLeft = Math.ceil(
+        (expiry - today) / (1000 * 60 * 60 * 24)
+    );
+
+    const status = item.querySelector(".expiry-status");
+
+    if (daysLeft < 0) {
+        status.textContent = "Expired";
+        status.className = "expiry-status badge bg-danger";
+    } else if (daysLeft <= 30) {
+        status.textContent = "Expiring Soon";
+        status.className = "expiry-status badge bg-warning text-dark";
+    } else {
+        status.textContent = "Valid";
+        status.className = "expiry-status badge bg-success";
+    }
+});
+
+if (searchInput) {
+    searchInput.addEventListener("input", updateDocuments);
+    categoryFilter.addEventListener("change", updateDocuments);
+    sortFilter.addEventListener("change", updateDocuments);
+}
+</script>
+
+</body>
+</html>

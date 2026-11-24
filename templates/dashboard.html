@@ -1,0 +1,766 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DocuAlert | Dashboard</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --orange: #f06432;
+            --light-orange: #fff0e9;
+            --dark: #292929;
+            --muted: #858585;
+        }
+
+        body {
+            background: #f7f7f8;
+            font-family: Arial, sans-serif;
+            margin: 0;
+        }
+
+        .sidebar {
+            width: 250px;
+            height: 100vh;
+            position: fixed;
+            background: white;
+            padding: 25px 17px;
+            border-right: 1px solid #eee;
+            overflow-y: auto;
+        }
+
+        .logo {
+            color: var(--orange);
+            font-size: 25px;
+            font-weight: bold;
+            margin-bottom: 35px;
+        }
+
+        .nav-title {
+            font-size: 11px;
+            color: #aaa;
+            margin: 25px 10px 12px;
+            font-weight: bold;
+        }
+
+        .sidebar a {
+            display: block;
+            padding: 12px 14px;
+            margin: 5px 0;
+            text-decoration: none;
+            color: #555;
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        .sidebar a i {
+            margin-right: 12px;
+            font-size: 17px;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active {
+            background: var(--light-orange);
+            color: var(--orange);
+        }
+
+        .main {
+            margin-left: 250px;
+            padding: 28px;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            gap: 15px;
+        }
+
+        .search {
+            background: white;
+            border: 1px solid #eee;
+            padding: 11px 15px;
+            border-radius: 10px;
+            width: 270px;
+        }
+
+        .profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .avatar {
+            background: var(--light-orange);
+            color: var(--orange);
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-weight: bold;
+        }
+
+        .welcome {
+            background: linear-gradient(110deg, #f06432, #ff8957);
+            color: white;
+            border-radius: 16px;
+            padding: 27px;
+            margin-bottom: 25px;
+        }
+
+        .welcome h2 {
+            font-weight: bold;
+        }
+
+        .welcome p {
+            opacity: .9;
+        }
+
+        .btn-orange {
+            background: white;
+            color: var(--orange);
+            border: none;
+            border-radius: 8px;
+            padding: 11px 18px;
+            font-weight: bold;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 21px;
+            border-radius: 13px;
+            border: 1px solid #eee;
+            height: 100%;
+        }
+
+        .stat-icon {
+            width: 43px;
+            height: 43px;
+            border-radius: 11px;
+            display: grid;
+            place-items: center;
+            font-size: 21px;
+            margin-bottom: 15px;
+        }
+
+        .stat-card h3 {
+            font-weight: bold;
+            margin: 7px 0;
+        }
+
+        .stat-card p {
+            color: var(--muted);
+            font-size: 13px;
+            margin: 0;
+        }
+
+        .section-card {
+            background: white;
+            border-radius: 13px;
+            padding: 22px;
+            border: 1px solid #eee;
+            height: 100%;
+        }
+
+        .section-title {
+            font-size: 17px;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        .document-icon {
+            background: var(--light-orange);
+            color: var(--orange);
+            padding: 10px;
+            border-radius: 9px;
+            font-size: 19px;
+            margin-right: 8px;
+        }
+
+        .status {
+            padding: 6px 11px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+
+        .safe {
+            background: #e4f7eb;
+            color: #24894b;
+        }
+
+        .warning {
+            background: #fff1dc;
+            color: #c47b13;
+        }
+
+        .expired {
+            background: #ffe5e5;
+            color: #d33b3b;
+        }
+
+        .quick-action {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 14px;
+            border: 1px solid #eee;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            color: #333;
+            text-decoration: none;
+        }
+
+        .quick-action:hover {
+            background: var(--light-orange);
+            border-color: var(--orange);
+        }
+
+        .quick-action i {
+            color: var(--orange);
+            font-size: 22px;
+        }
+
+        .orange-btn {
+            background: var(--orange);
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+        }
+
+        .orange-btn:hover {
+            background: #d94d20;
+            color: white;
+        }
+
+        @media(max-width: 850px) {
+            .sidebar {
+                width: 70px;
+                padding: 20px 8px;
+            }
+
+            .sidebar .logo {
+                font-size: 0;
+            }
+
+            .sidebar a {
+                text-align: center;
+                font-size: 0;
+            }
+
+            .sidebar a i {
+                font-size: 20px;
+                margin: 0;
+            }
+
+            .nav-title {
+                display: none;
+            }
+
+            .main {
+                margin-left: 70px;
+                padding: 15px;
+            }
+
+            .search {
+                width: 150px;
+            }
+        }
+
+        @media(max-width: 550px) {
+            .topbar {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .search {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+
+<div class="sidebar">
+
+    <div class="logo">
+        <i class="bi bi-shield-check"></i> DocuAlert
+    </div>
+
+    <div class="nav-title">MAIN MENU</div>
+
+    <a href="{{ url_for('dashboard') }}" class="active">
+        <i class="bi bi-grid"></i> Dashboard
+    </a>
+
+    <a href="{{ url_for('my_documents') }}">
+        <i class="bi bi-folder2-open"></i> My Documents
+    </a>
+
+    <a href="{{ url_for('add_document') }}">
+        <i class="bi bi-cloud-upload"></i> Upload Documents
+    </a>
+
+    <a href="{{ url_for('expiry_calendar') }}">
+        <i class="bi bi-calendar-event"></i> Expiry Calendar
+    </a>
+
+    <a href="{{ url_for('renewal_history') }}">
+        <i class="bi bi-clock-history"></i> Renewal History
+    </a>
+
+    <div class="nav-title">SMART FEATURES</div>
+
+    <a href="{{ url_for('ocr_scanner') }}">
+        <i class="bi bi-robot"></i> AI OCR Scanner
+    </a>
+
+    <a href="{{ url_for('family_members') }}">
+        <i class="bi bi-people"></i> Family Vault
+    </a>
+
+    <a href="{{ url_for('reports') }}">
+        <i class="bi bi-bar-chart"></i> Reports & Analytics
+    </a>
+
+    <div class="nav-title">ACCOUNT</div>
+
+    <a href="{{ url_for('logout') }}">
+        <i class="bi bi-box-arrow-right"></i> Logout
+    </a>
+
+</div>
+
+<!-- MAIN CONTENT -->
+
+<div class="main">
+
+    <!-- TOPBAR -->
+
+    <div class="topbar">
+
+        <div>
+            <h4 class="fw-bold mb-1">Dashboard</h4>
+            <small class="text-secondary">
+                Manage your important documents
+            </small>
+        </div>
+
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+
+            <input type="search"
+                   class="search"
+                   id="globalSearch"
+                   placeholder="Search documents...">
+
+            <div class="profile">
+                <div class="avatar">
+                    {{ session.get('user_name', 'U')[0]|upper }}
+                </div>
+
+                <div>
+                    <strong>
+                        Welcome {{ session.get('user_name', 'User') }}
+                    </strong>
+                    <div class="text-secondary small">
+                        Personal Account
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- WELCOME BANNER -->
+
+    <div class="welcome">
+
+        <h2>Hello! Welcome to DocuAlert 👋</h2>
+
+        <p>
+            Keep your important documents safe and never miss an expiry date.
+        </p>
+
+        <a href="{{ url_for('add_document') }}"
+           class="btn-orange text-decoration-none">
+            <i class="bi bi-plus-circle"></i>
+            Upload New Document
+        </a>
+
+    </div>
+
+    <!-- STATISTICS -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card">
+                <div class="stat-icon"
+                     style="background:#fff0e9;color:#f06432">
+                    <i class="bi bi-folder2-open"></i>
+                </div>
+                <p>Total Documents</p>
+                <h3 id="totalCount">{{ total }}</h3>
+                <small class="text-secondary">All stored documents</small>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card">
+                <div class="stat-icon"
+                     style="background:#fff1dc;color:#d38b19">
+                    <i class="bi bi-alarm"></i>
+                </div>
+                <p>Expiring Soon</p>
+                <h3>{{ expiring_soon }}</h3>
+                <small class="text-secondary">Within 30 days</small>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card">
+                <div class="stat-icon"
+                     style="background:#ffe8e8;color:#dc4141">
+                    <i class="bi bi-exclamation-circle"></i>
+                </div>
+                <p>Expired Documents</p>
+                <h3>{{ expired }}</h3>
+                <small class="text-secondary">Renewal required</small>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card">
+                <div class="stat-icon"
+                     style="background:#e4f7eb;color:#24934d">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <p>Safe Documents</p>
+                <h3>{{ valid }}</h3>
+                <small class="text-secondary">Not expiring soon</small>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- OCR AND QUICK ACTIONS -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-lg-7">
+            <div class="section-card">
+
+                <div class="section-title">
+                    <i class="bi bi-robot text-warning"></i>
+                    Smart OCR Document Scanner
+                </div>
+
+                <div class="text-center p-4"
+                     style="border:2px dashed #ffb18e;
+                            background:#fff8f4;
+                            border-radius:12px;">
+
+                    <i class="bi bi-file-earmark-text"
+                       style="font-size:40px;color:#f06432"></i>
+
+                    <h5 class="mt-3">AI Document Scanner</h5>
+
+                    <p class="text-secondary small">
+                        Extract document details and expiry dates
+                        automatically using OCR.
+                    </p>
+
+                    <a href="{{ url_for('ocr_scanner') }}"
+                       class="orange-btn text-decoration-none">
+                        <i class="bi bi-magic"></i>
+                        Open OCR Scanner
+                    </a>
+
+                </div>
+
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+
+            <div class="section-card">
+
+                <div class="section-title">Quick Actions</div>
+
+                <a href="{{ url_for('add_document') }}"
+                   class="quick-action">
+                    <i class="bi bi-cloud-upload"></i>
+                    <div>
+                        <strong>Upload Document</strong>
+                        <div class="small text-secondary">
+                            Add a new document
+                        </div>
+                    </div>
+                </a>
+
+                <a href="{{ url_for('expiry_calendar') }}"
+                   class="quick-action">
+                    <i class="bi bi-calendar-check"></i>
+                    <div>
+                        <strong>Check Expiry Calendar</strong>
+                        <div class="small text-secondary">
+                            View upcoming expiry dates
+                        </div>
+                    </div>
+                </a>
+
+                <a href="{{ url_for('family_members') }}"
+                   class="quick-action">
+                    <i class="bi bi-people"></i>
+                    <div>
+                        <strong>Family Document Vault</strong>
+                        <div class="small text-secondary">
+                            Manage family documents
+                        </div>
+                    </div>
+                </a>
+
+                <a href="{{ url_for('reports') }}"
+                   class="quick-action">
+                    <i class="bi bi-bar-chart"></i>
+                    <div>
+                        <strong>Reports & Analytics</strong>
+                        <div class="small text-secondary">
+                            View document statistics
+                        </div>
+                    </div>
+                </a>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- RECENT DOCUMENTS -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-lg-8">
+
+            <div class="section-card">
+
+                <div class="d-flex justify-content-between
+                            align-items-center mb-3">
+
+                    <div class="section-title mb-0">
+                        Recent Documents
+                    </div>
+
+                    <a href="{{ url_for('my_documents') }}"
+                       class="text-decoration-none"
+                       style="color:#f06432">
+                        View All
+                    </a>
+
+                </div>
+
+                <div class="table-responsive">
+
+                    <table class="table align-middle">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>Document</th>
+                                <th>Expiry Date</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="documentTable">
+
+                            {% for doc in documents %}
+
+                            <tr>
+                                <td>
+                                    <i class="bi bi-file-earmark-text document-icon"></i>
+                                    {{ doc['document_name'] }}
+                                </td>
+
+                                <td>{{ doc['expiry_date'] }}</td>
+
+                                <td>
+
+                                    {% if doc['expiry_date'] < today_date %}
+                                        <span class="status expired">
+                                            Expired
+                                        </span>
+
+                                    {% elif doc['expiry_date'] <= soon_date %}
+                                        <span class="status warning">
+                                            Expiring Soon
+                                        </span>
+
+                                    {% else %}
+                                        <span class="status safe">
+                                            Safe
+                                        </span>
+                                    {% endif %}
+
+                                </td>
+                            </tr>
+
+                            {% else %}
+
+                            <tr>
+                                <td colspan="3"
+                                    class="text-center text-secondary">
+                                    No documents uploaded yet.
+                                </td>
+                            </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- EXPIRY INSIGHTS -->
+
+        <div class="col-lg-4">
+
+            <div class="section-card">
+
+                <div class="section-title">Expiry Insights</div>
+
+                <canvas id="expiryChart"></canvas>
+
+                <hr>
+
+                <div class="d-flex justify-content-between">
+                    <span class="text-secondary small">
+                        Reminder system
+                    </span>
+                    <strong class="small text-success">
+                        Enabled
+                    </strong>
+                </div>
+
+                <div class="d-flex justify-content-between mt-2">
+                    <span class="text-secondary small">
+                        Reminder schedule
+                    </span>
+                    <strong class="small">Daily at 9 AM</strong>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- SMART TIP -->
+
+    <div class="section-card mb-4">
+
+        <div class="section-title">
+            <i class="bi bi-lightbulb text-warning"></i>
+            Smart Document Tip
+        </div>
+
+        <p class="mb-1">
+            Always keep digital copies of your important documents.
+        </p>
+
+        <small class="text-secondary">
+            DocuAlert helps you organize documents and track
+            their renewal dates.
+        </small>
+
+    </div>
+
+    <footer class="text-center text-secondary small mt-4">
+        © 2026 DocuAlert | Smart Document Expiry Reminder System
+    </footer>
+
+</div>
+
+<!-- JAVASCRIPT -->
+
+<script>
+
+// DOCUMENT SEARCH
+
+document.getElementById("globalSearch").addEventListener("input", function() {
+
+    let search = this.value.toLowerCase();
+
+    document.querySelectorAll("#documentTable tr").forEach(row => {
+
+        row.style.display =
+            row.innerText.toLowerCase().includes(search) ? "" : "none";
+
+    });
+
+});
+
+// EXPIRY CHART
+
+new Chart(document.getElementById("expiryChart"), {
+
+    type: "doughnut",
+
+    data: {
+
+        labels: ["Safe", "Expiring Soon", "Expired"],
+
+        datasets: [{
+
+            data: {{ [valid, expiring_soon, expired] | tojson }},
+
+            backgroundColor: [
+                "#37ad70",
+                "#f4b544",
+                "#ed6868"
+            ],
+
+            borderWidth: 0
+
+        }]
+
+    },
+
+    options: {
+
+        responsive: true,
+
+        plugins: {
+
+            legend: {
+                position: "bottom"
+            }
+
+        }
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>
