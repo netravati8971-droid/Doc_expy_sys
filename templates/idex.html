@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Document Expiry Reminder System</title>
+
+    <link rel="stylesheet"
+    href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<header>
+    <h1>Smart Document Expiry Reminder</h1>
+    <p>Manage and protect your important documents</p>
+</header>
+
+<nav>
+    <a href="#home">Home</a>
+    <a href="#register">Register</a>
+    <a href="#login">Login</a>
+    <a href="#dashboard">Dashboard</a>
+    <a href="#add">Add Document</a>
+    <a href="#documents">My Documents</a>
+</nav>
+
+<!-- HOME SECTION -->
+<section id="home">
+    <h2>Welcome to Smart Document Management</h2>
+    <p>
+        Manage your important documents and never miss
+        an expiry date again.
+    </p>
+    <p>Secure • Smart • Easy to Manage</p>
+</section>
+
+<!-- REGISTER SECTION -->
+<section id="register">
+    <h2>Create Account</h2>
+    <p>Register to manage your documents.</p>
+
+    <form action="/register" method="POST">
+
+        <label>Full Name</label>
+        <input type="text" name="name"
+        placeholder="Enter your name" required>
+
+        <label>Email Address</label>
+        <input type="email" name="email"
+        placeholder="Enter your email" required>
+
+        <label>Password</label>
+        <input type="password" name="password"
+        placeholder="Create password" required>
+
+        <button type="submit">Register</button>
+    </form>
+</section>
+
+<!-- LOGIN SECTION -->
+<section id="login">
+    <h2>Login</h2>
+    <p>Login to your account.</p>
+
+    <form action="/login" method="POST">
+
+        <label>Email Address</label>
+        <input type="email" name="email"
+        placeholder="Enter email" required>
+
+        <label>Password</label>
+        <input type="password" name="password"
+        placeholder="Enter password" required>
+
+        <button type="submit">Login</button>
+    </form>
+</section>
+
+<!-- DASHBOARD SECTION -->
+<section id="dashboard">
+    <h2>Dashboard</h2>
+
+    <div class="dashboard-cards">
+
+        <div class="card">
+            <h3>Total Documents</h3>
+            <p>{{ total }}</p>
+        </div>
+
+        <div class="card">
+            <h3>Expired Documents</h3>
+            <p>{{ expired }}</p>
+        </div>
+
+        <div class="card">
+            <h3>Expiring Soon</h3>
+            <p>{{ expiring_soon }}</p>
+        </div>
+
+        <div class="card">
+            <h3>Valid Documents</h3>
+            <p>{{ valid }}</p>
+        </div>
+
+    </div>
+</section>
+
+<!-- ADD DOCUMENT SECTION -->
+<section id="add">
+    <h2>Add New Document</h2>
+    <p>Upload your important documents.</p>
+
+    <form action="/add_document"
+          method="POST"
+          enctype="multipart/form-data">
+
+        <label>Document Name</label>
+        <input type="text" name="document_name"
+        placeholder="Enter document name" required>
+
+        <label>Document Category</label>
+        <select name="category" required>
+            <option value="">Select Category</option>
+            <option value="Aadhaar Card">Aadhaar Card</option>
+            <option value="Driving Licence">Driving Licence</option>
+            <option value="Passport">Passport</option>
+            <option value="Insurance">Insurance</option>
+            <option value="ID Card">ID Card</option>
+            <option value="Other">Other</option>
+        </select>
+
+        <label>Expiry Date</label>
+        <input type="date" name="expiry_date" required>
+
+        <label>Upload Document</label>
+        <input type="file" name="file"
+        accept=".pdf,.png,.jpg,.jpeg">
+
+        <button type="submit">Save Document</button>
+    </form>
+</section>
+
+<!-- MY DOCUMENTS SECTION -->
+<section id="documents">
+    <h2>My Documents</h2>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Document Name</th>
+                    <th>Category</th>
+                    <th>Expiry Date</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for doc in documents %}
+                <tr>
+                    <td>{{ doc['document_name'] }}</td>
+                    <td>{{ doc['category'] }}</td>
+                    <td>{{ doc['expiry_date'] }}</td>
+                    <td>
+                        <a href="{{ url_for('download',
+                        document_id=doc['id']) }}">
+                        Download</a>
+
+                        <form action="{{ url_for('delete',
+                        document_id=doc['id']) }}"
+                        method="POST">
+                            <button type="submit">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4">No documents uploaded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<footer>
+    <p>© 2026 Smart Document Expiry Reminder System</p>
+    <p>Never Miss Your Document Expiry Date!</p>
+</footer>
+
+</body>
+</html>
