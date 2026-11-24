@@ -5,7 +5,6 @@ import pytesseract
 import pymupdf
 from PIL import Image
 
-
 # --------------------------------
 # AUTOMATIC TESSERACT CONFIGURATION
 # --------------------------------
