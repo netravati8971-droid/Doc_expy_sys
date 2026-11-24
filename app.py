@@ -1108,9 +1108,11 @@ def test_reminder():
 
 
 # START APPLICATION
-if __name__ == "__main__":
+# Initialize database when the application starts
+init_db()
 
-    init_db()
+
+if __name__ == "__main__":
 
     scheduler = BackgroundScheduler(
         timezone="Asia/Kolkata"
