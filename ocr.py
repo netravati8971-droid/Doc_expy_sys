@@ -1,13 +1,16 @@
 
 import os
+import shutil
 import pytesseract
-import pymupdf
-from PIL import Image
 
-# Tesseract installation path
-pytesseract.pytesseract.tesseract_cmd = (
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-)
+if os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = (
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    )
+else:
+    pytesseract.pytesseract.tesseract_cmd = (
+        shutil.which("tesseract") or "/usr/bin/tesseract"
+    )
 
 
 def extract_text(file_path):
