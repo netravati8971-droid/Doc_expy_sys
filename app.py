@@ -101,12 +101,11 @@ def init_db():
             "PRAGMA table_info(documents)"
         ).fetchall()
     ]
-        if "email_reminder" not in document_columns:
+    if "email_reminder" not in document_columns:
         conn.execute("""
             ALTER TABLE documents
             ADD COLUMN email_reminder INTEGER DEFAULT 1
         """)
-
     if "reminder_days" not in document_columns:
         conn.execute("""
             ALTER TABLE documents
