@@ -1,50 +1,41 @@
-
 import os
 import re
 import sqlite3
-import smtplib
 import secrets
-
-from email.message import EmailMessage
+import smtplib
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from email.message import EmailMessage
 from functools import wraps
+from zoneinfo import ZoneInfo
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from flask import (
+    Flask, render_template, request, redirect, url_for,
+    session, flash, send_from_directory
+)
+from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 
 from ocr import extract_text
 
-from apscheduler.schedulers.background import BackgroundScheduler
 
-from flask import (
-    Flask, render_template, request, redirect,
-    url_for, session, flash, send_from_directory
-)
-
-from werkzeug.security import (
-    generate_password_hash,
-    check_password_hash
-)
-
-from werkzeug.utils import secure_filename
-
-
-# =====================================================
+# =========================================================
 # APPLICATION CONFIGURATION
-# =====================================================
-
-app = Flask(__name__)
+# =========================================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TIMEZONE = ZoneInfo("Asia/Kolkata")
 
+app = Flask(__name__)
 app.secret_key = os.environ.get(
     "SECRET_KEY",
-    "docualert-development-secret-change-this"
+    "replace-this-with-a-long-random-secret-key"
 )
 
 DB_PATH = os.environ.get(
     "DATABASE_PATH",
     os.path.join(BASE_DIR, "database.db")
 )
-
 UPLOAD_FOLDER = os.environ.get(
     "UPLOAD_FOLDER",
     os.path.join(BASE_DIR, "uploads")
@@ -54,64 +45,37 @@ app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {"pdf", "png", "jpg", "jpeg"}
-
-TIMEZONE = ZoneInfo("Asia/Kolkata")
-
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 scheduler = None
 
 
-# =====================================================
-# DATABASE CONNECTION
-# =====================================================
+# =========================================================
+# DATABASE
+# =========================================================
 
 def get_db():
-
-    conn = sqlite3.connect(
-        DB_PATH,
-        timeout=30
-    )
-
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
-
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 30000")
-
     return conn
 
 
-# =====================================================
-# DATABASE INITIALIZATION
-# =====================================================
-
 def init_db():
-
+    """Create tables and safely add columns to older databases."""
     conn = get_db()
-
     try:
-
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 first_name TEXT NOT NULL,
-                last_name TEXT NOT NULL,
+                last_name TEXT NOT NULL DEFAULT '',
                 email TEXT UNIQUE NOT NULL,
-                password TEXT NOT NULL
+                password TEXT NOT NULL,
+                phone TEXT
             )
         """)
-
-        user_columns = {
-            row["name"]
-            for row in conn.execute(
-                "PRAGMA table_info(users)"
-            ).fetchall()
-        }
-
-        if "phone" not in user_columns:
-            conn.execute("""
-                ALTER TABLE users ADD COLUMN phone TEXT
-            """)
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS family_members (
@@ -120,8 +84,8 @@ def init_db():
                 member_name TEXT NOT NULL,
                 relationship TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id)
-                    REFERENCES users(id)
+                FOREIGN KEY (user_id) REFERENCES users(id)
+                    ON DELETE CASCADE
             )
         """)
 
@@ -134,33 +98,13 @@ def init_db():
                 expiry_date TEXT NOT NULL,
                 file_name TEXT NOT NULL,
                 uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id)
-                    REFERENCES users(id)
+                email_reminder INTEGER DEFAULT 1,
+                reminder_days TEXT DEFAULT '30,15,7,1',
+                family_member_id INTEGER,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+                    ON DELETE CASCADE
             )
         """)
-
-        document_columns = {
-            row["name"]
-            for row in conn.execute(
-                "PRAGMA table_info(documents)"
-            ).fetchall()
-        }
-
-        migrations = {
-            "email_reminder":
-                "ALTER TABLE documents ADD COLUMN email_reminder INTEGER DEFAULT 1",
-
-            "reminder_days":
-                "ALTER TABLE documents ADD COLUMN reminder_days TEXT DEFAULT '30,15,7,2'",
-
-            "family_member_id":
-                "ALTER TABLE documents ADD COLUMN family_member_id INTEGER"
-        }
-
-        for column, sql in migrations.items():
-
-            if column not in document_columns:
-                conn.execute(sql)
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS renewal_history (
@@ -171,10 +115,8 @@ def init_db():
                 old_expiry_date TEXT NOT NULL,
                 new_expiry_date TEXT NOT NULL,
                 renewal_date TEXT NOT NULL,
-                FOREIGN KEY (document_id)
-                    REFERENCES documents(id),
-                FOREIGN KEY (user_id)
-                    REFERENCES users(id)
+                FOREIGN KEY (user_id) REFERENCES users(id)
+                    ON DELETE CASCADE
             )
         """)
 
@@ -188,869 +130,554 @@ def init_db():
             )
         """)
 
+        # Migrate databases created by earlier versions.
+        user_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "phone" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN phone TEXT")
+
+        document_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(documents)").fetchall()
+        }
+        migrations = {
+            "email_reminder":
+                "ALTER TABLE documents ADD COLUMN email_reminder INTEGER DEFAULT 1",
+            "reminder_days":
+                "ALTER TABLE documents ADD COLUMN reminder_days TEXT DEFAULT '30,15,7,1'",
+            "family_member_id":
+                "ALTER TABLE documents ADD COLUMN family_member_id INTEGER"
+        }
+        for column, sql in migrations.items():
+            if column not in document_columns:
+                conn.execute(sql)
+
         conn.commit()
-
-        print("DocuAlert database initialized successfully.")
-
+        print("DocuAlert database initialized:", DB_PATH)
     finally:
         conn.close()
 
 
-# =====================================================
-# LOGIN PROTECTION
-# =====================================================
-
-def login_required(view):
-
-    @wraps(view)
-    def wrapped_view(*args, **kwargs):
-
-        if "user_id" not in session:
-            return redirect(url_for("login"))
-
-        return view(*args, **kwargs)
-
-    return wrapped_view
-
-
-# =====================================================
-# FILE VALIDATION
-# =====================================================
-
-def allowed_file(filename):
-
-    return (
-        "." in filename
-        and filename.rsplit(".", 1)[1].lower()
-        in ALLOWED_EXTENSIONS
-    )
-
-
-def valid_date(value):
-
-    try:
-        return date.fromisoformat(value)
-    except (ValueError, TypeError):
-        return None
-
+# =========================================================
+# COMMON HELPERS
+# =========================================================
 
 def get_today():
-
     return datetime.now(TIMEZONE).date()
 
 
-def user_document(document_id):
-
-    conn = get_db()
-
+def valid_date(value):
     try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
 
+
+def allowed_file(filename):
+    return (
+        bool(filename)
+        and "." in filename
+        and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+    )
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if "user_id" not in session:
+            flash("Please log in to continue.", "warning")
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+    return wrapped_view
+
+
+def get_user_document(document_id):
+    conn = get_db()
+    try:
         return conn.execute("""
             SELECT *
             FROM documents
             WHERE id = ? AND user_id = ?
-        """, (
-            document_id,
-            session["user_id"]
-        )).fetchone()
-
+        """, (document_id, session["user_id"])).fetchone()
     finally:
         conn.close()
 
 
-# =====================================================
+def make_stored_filename(user_id, original_filename, prefix=""):
+    safe_name = secure_filename(original_filename)
+    if not safe_name:
+        raise ValueError("Invalid file name.")
+    return f"{prefix}{user_id}_{secrets.token_hex(12)}_{safe_name}"
+
+
+def get_family_members():
+    conn = get_db()
+    try:
+        return conn.execute("""
+            SELECT id, member_name, relationship
+            FROM family_members
+            WHERE user_id = ?
+            ORDER BY member_name
+        """, (session["user_id"],)).fetchall()
+    finally:
+        conn.close()
+
+
+# =========================================================
 # HOME
-# =====================================================
+# =========================================================
 
 @app.route("/")
 def home():
-
-    if "user_id" in session:
+    if session.get("user_id"):
         return redirect(url_for("dashboard"))
-
     return redirect(url_for("login"))
 
 
-# =====================================================
+# =========================================================
 # REGISTER
-# =====================================================
+# =========================================================
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-
     if request.method == "POST":
-
-        full_name = request.form.get(
-            "name", ""
-        ).strip()
-
-        email = request.form.get(
-            "email", ""
-        ).strip().lower()
-
-        phone = request.form.get(
-            "phone", ""
-        ).strip()
-
+        full_name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        phone = request.form.get("phone", "").strip()
         password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
 
-        confirm_password = request.form.get(
-            "confirm_password", ""
-        )
-
-        if not all([
-            full_name,
-            email,
-            phone,
-            password,
-            confirm_password
-        ]):
-
-            flash("Please fill all required fields.")
+        if not all([full_name, email, phone, password, confirm_password]):
+            flash("Please fill all required fields.", "warning")
             return render_template("register.html")
 
-        if not re.fullmatch(
-            r"[^@\s]+@[^@\s]+\.[^@\s]+",
-            email
-        ):
-
-            flash("Please enter a valid email address.")
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            flash("Please enter a valid email address.", "warning")
             return render_template("register.html")
 
         if password != confirm_password:
-
-            flash("Passwords do not match.")
+            flash("Passwords do not match.", "danger")
             return render_template("register.html")
 
         if len(password) < 8:
-
-            flash("Password must contain at least 8 characters.")
+            flash("Password must contain at least 8 characters.", "warning")
             return render_template("register.html")
 
-        name_parts = full_name.split(maxsplit=1)
-
-        first_name = name_parts[0]
-
-        last_name = (
-            name_parts[1]
-            if len(name_parts) > 1
-            else ""
-        )
-
-        hashed_password = generate_password_hash(password)
+        parts = full_name.split(maxsplit=1)
+        first_name = parts[0]
+        last_name = parts[1] if len(parts) > 1 else ""
+        password_hash = generate_password_hash(password)
 
         conn = get_db()
-
         try:
-
             conn.execute("""
-                INSERT INTO users (
-                    first_name,
-                    last_name,
-                    email,
-                    password,
-                    phone
-                )
+                INSERT INTO users
+                    (first_name, last_name, email, password, phone)
                 VALUES (?, ?, ?, ?, ?)
-            """, (
-                first_name,
-                last_name,
-                email,
-                hashed_password,
-                phone
-            ))
-
+            """, (first_name, last_name, email, password_hash, phone))
             conn.commit()
-
-            flash(
-                "Registration successful! Please login.",
-                "success"
-            )
-
+            flash("Registration successful. Please log in.", "success")
             return redirect(url_for("login"))
-
         except sqlite3.IntegrityError:
-
-            flash("Email already registered.")
-
+            flash("This email address is already registered.", "danger")
         finally:
             conn.close()
 
     return render_template("register.html")
 
 
-# =====================================================
-# LOGIN
-# =====================================================
+# =========================================================
+# LOGIN / LOGOUT
+# =========================================================
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-
     if request.method == "POST":
-
-        email = request.form.get(
-            "email", ""
-        ).strip().lower()
-
+        email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
         conn = get_db()
-
         try:
-
-            user = conn.execute("""
-                SELECT *
-                FROM users
-                WHERE email = ?
-            """, (email,)).fetchone()
-
+            user = conn.execute(
+                "SELECT * FROM users WHERE email = ?", (email,)
+            ).fetchone()
         finally:
             conn.close()
 
-        if user and check_password_hash(
-            user["password"],
-            password
-        ):
-
+        if user and check_password_hash(user["password"], password):
             session.clear()
-
             session["user_id"] = user["id"]
-
             session["user_name"] = user["first_name"]
-
+            flash("Welcome to DocuAlert!", "success")
             return redirect(url_for("dashboard"))
 
-        flash("Invalid email or password.")
+        flash("Invalid email or password.", "danger")
 
     return render_template("login.html")
 
 
-# =====================================================
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("You have been logged out.", "success")
+    return redirect(url_for("login"))
+
+
+# =========================================================
 # DASHBOARD
-# =====================================================
+# =========================================================
 
 @app.route("/dashboard")
 @login_required
 def dashboard():
-
     conn = get_db()
-
     try:
-
         documents = conn.execute("""
             SELECT *
             FROM documents
             WHERE user_id = ?
             ORDER BY expiry_date ASC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
+        """, (session["user_id"],)).fetchall()
     finally:
         conn.close()
 
     today = get_today()
-
     total = len(documents)
-
     expired = 0
     expiring_soon = 0
     valid = 0
 
     for doc in documents:
-
         expiry = valid_date(doc["expiry_date"])
-
         if not expiry:
             continue
-
         days_left = (expiry - today).days
-
         if days_left < 0:
             expired += 1
-
         elif days_left <= 30:
             expiring_soon += 1
-
         else:
             valid += 1
 
     return render_template(
         "dashboard.html",
-        today_date=today.isoformat(),
-        soon_date=(
-            today + timedelta(days=30)
-        ).isoformat(),
         documents=documents,
         total=total,
         expired=expired,
         expiring_soon=expiring_soon,
-        valid=valid
+        valid=valid,
+        today_date=today.isoformat(),
+        soon_date=(today + timedelta(days=30)).isoformat()
     )
 
 
-# =====================================================
+# =========================================================
 # ADD DOCUMENT
-# =====================================================
+# =========================================================
 
 @app.route("/add_document", methods=["GET", "POST"])
 @login_required
 def add_document():
-
-    conn = get_db()
-
-    try:
-
-        members = conn.execute("""
-            SELECT id, member_name, relationship
-            FROM family_members
-            WHERE user_id = ?
-            ORDER BY member_name ASC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
-    finally:
-        conn.close()
+    members = get_family_members()
 
     if request.method == "POST":
-
-        document_name = request.form.get(
-            "document_name", ""
-        ).strip()
-
-        category = request.form.get(
-            "category", ""
-        ).strip()
-
-        expiry_date = request.form.get(
-            "expiry_date", ""
-        ).strip()
-
+        document_name = request.form.get("document_name", "").strip()
+        category = request.form.get("category", "").strip()
+        expiry_date = request.form.get("expiry_date", "").strip()
         file = request.files.get("document_file")
+        family_member_id = request.form.get("family_member_id", "").strip()
 
-        family_member_id = request.form.get(
-            "family_member_id", ""
-        ).strip()
-
-        if not document_name or not expiry_date or not file:
-
-            flash("Please complete all required fields.")
-
-            return render_template(
-                "add_document.html",
-                members=members
-            )
+        if not document_name or not expiry_date or not file or not file.filename:
+            flash("Please complete all required fields.", "warning")
+            return render_template("add_document.html", members=members)
 
         if not valid_date(expiry_date):
-
-            flash("Please enter a valid expiry date.")
-
-            return render_template(
-                "add_document.html",
-                members=members
-            )
-
-        if not file.filename:
-
-            flash("Please select a file.")
-
-            return render_template(
-                "add_document.html",
-                members=members
-            )
+            flash("Please enter a valid expiry date.", "warning")
+            return render_template("add_document.html", members=members)
 
         if not allowed_file(file.filename):
-
-            flash("Only PDF, PNG, JPG and JPEG files are allowed.")
-
-            return render_template(
-                "add_document.html",
-                members=members
-            )
+            flash("Only PDF, PNG, JPG and JPEG files are allowed.", "danger")
+            return render_template("add_document.html", members=members)
 
         if family_member_id:
-
             try:
                 family_member_id = int(family_member_id)
-
             except ValueError:
-
-                flash("Invalid family member selected.")
-
-                return render_template(
-                    "add_document.html",
-                    members=members
-                )
+                flash("Invalid family member selected.", "danger")
+                return render_template("add_document.html", members=members)
 
             conn = get_db()
-
             try:
-
-                valid_member = conn.execute("""
-                    SELECT id
-                    FROM family_members
+                member = conn.execute("""
+                    SELECT id FROM family_members
                     WHERE id = ? AND user_id = ?
-                """, (
-                    family_member_id,
-                    session["user_id"]
-                )).fetchone()
-
+                """, (family_member_id, session["user_id"])).fetchone()
             finally:
                 conn.close()
 
-            if not valid_member:
-
-                flash("Invalid family member selected.")
-
-                return render_template(
-                    "add_document.html",
-                    members=members
-                )
-
+            if not member:
+                flash("Invalid family member selected.", "danger")
+                return render_template("add_document.html", members=members)
         else:
             family_member_id = None
 
-        email_reminder = (
-            1 if request.form.get("email_reminder") == "yes"
-            else 0
-        )
-
-        selected_days = request.form.getlist(
-            "reminder_days"
-        )
-
-        valid_days = {"30", "15", "7", "1"}
-
+        selected_days = set(request.form.getlist("reminder_days"))
+        allowed_days = ["30", "15", "7", "1"]
         reminder_days = ",".join(
-            day
-            for day in ["30", "15", "7", "1"]
-            if day in selected_days and day in valid_days
+            day for day in allowed_days if day in selected_days
         )
-
-        safe_name = secure_filename(file.filename)
-
-        if not safe_name:
-
-            flash("Invalid file name.")
-
-            return render_template(
-                "add_document.html",
-                members=members
-            )
-
-        stored_name = (
-            str(session["user_id"])
-            + "_"
-            + secrets.token_hex(8)
-            + "_"
-            + safe_name
-        )
-
-        file_path = os.path.join(
-            UPLOAD_FOLDER,
-            stored_name
-        )
+        email_reminder = 1 if request.form.get("email_reminder") == "yes" else 0
 
         try:
-
-            file.save(file_path)
-
-            conn = get_db()
-
-            try:
-
-                conn.execute("""
-                    INSERT INTO documents (
-                        user_id,
-                        document_name,
-                        category,
-                        expiry_date,
-                        file_name,
-                        email_reminder,
-                        reminder_days,
-                        family_member_id
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    session["user_id"],
-                    document_name,
-                    category,
-                    expiry_date,
-                    stored_name,
-                    email_reminder,
-                    reminder_days,
-                    family_member_id
-                ))
-
-                conn.commit()
-
-            finally:
-                conn.close()
-
-        except Exception:
-
-            if os.path.exists(file_path):
-                os.remove(file_path)
-
-            flash("Unable to save document. Please try again.")
-
-            return render_template(
-                "add_document.html",
-                members=members
+            stored_name = make_stored_filename(
+                session["user_id"], file.filename
             )
+        except ValueError as error:
+            flash(str(error), "danger")
+            return render_template("add_document.html", members=members)
 
-        flash(
-            "Document uploaded successfully!",
-            "success"
-        )
+        file_path = os.path.join(UPLOAD_FOLDER, stored_name)
+        file.save(file_path)
 
+        conn = get_db()
+        try:
+            conn.execute("""
+                INSERT INTO documents (
+                    user_id, document_name, category, expiry_date,
+                    file_name, email_reminder, reminder_days,
+                    family_member_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                session["user_id"], document_name, category, expiry_date,
+                stored_name, email_reminder, reminder_days, family_member_id
+            ))
+            conn.commit()
+        except Exception:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+            app.logger.exception("Unable to save document")
+            flash("Unable to save document. Please try again.", "danger")
+            return render_template("add_document.html", members=members)
+        finally:
+            conn.close()
+
+        flash("Document uploaded successfully!", "success")
         return redirect(url_for("my_documents"))
 
-    return render_template(
-        "add_document.html",
-        members=members
-    )
+    return render_template("add_document.html", members=members)
+
+
+# =========================================================
+# OCR SCANNER
+# =========================================================
 
 @app.route("/ocr_scanner", methods=["GET", "POST"])
 @login_required
 def ocr_scanner():
-
-    extracted_text = ""
-    detected_dates = []
-    detected_expiry_date = ""
-    pending_file = ""
-
     if request.method == "POST":
-
         action = request.form.get("action", "scan")
 
-        # SAVE SCANNED DOCUMENT
+        # Save a previously scanned document after user confirmation.
         if action == "save_document":
-
-            document_name = request.form.get(
-                "document_name", ""
-            ).strip()
-
-            category = request.form.get(
-                "category", ""
-            ).strip()
-
-            expiry_date = request.form.get(
-                "expiry_date", ""
-            ).strip()
-
-            pending_file = request.form.get(
-                "pending_file", ""
-            )
-
+            document_name = request.form.get("document_name", "").strip()
+            category = request.form.get("category", "").strip()
+            expiry_date = request.form.get("expiry_date", "").strip()
+            pending_file = request.form.get("pending_file", "")
             safe_name = secure_filename(pending_file)
-
             expected_prefix = f"ocr_{session['user_id']}_"
 
             if (
                 not document_name
-                or not expiry_date
+                or not valid_date(expiry_date)
                 or safe_name != pending_file
                 or not safe_name.startswith(expected_prefix)
                 or not allowed_file(safe_name)
-                or not valid_date(expiry_date)
             ):
-                flash("Invalid document details.", "danger")
+                flash("Invalid scanned document details.", "danger")
                 return redirect(url_for("ocr_scanner"))
 
             file_path = os.path.join(UPLOAD_FOLDER, safe_name)
-
             if not os.path.isfile(file_path):
                 flash("Scanned file not found. Please scan again.", "danger")
                 return redirect(url_for("ocr_scanner"))
 
             conn = get_db()
-
             try:
                 conn.execute("""
                     INSERT INTO documents (
-                        user_id, document_name, category,
-                        expiry_date, file_name,
-                        email_reminder, reminder_days
+                        user_id, document_name, category, expiry_date,
+                        file_name, email_reminder, reminder_days
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, 1, '30,15,7,1')
                 """, (
-                    session["user_id"],
-                    document_name,
-                    category,
-                    expiry_date,
-                    safe_name,
-                    1,
-                    "30,15,7,1"
+                    session["user_id"], document_name, category,
+                    expiry_date, safe_name
                 ))
-
                 conn.commit()
-
-                except Exception as error:
-                conn.rollback()
-                import traceback
-
-                print("========== OCR SAVE ERROR ==========")
-                traceback.print_exc()
-                print("====================================")
-
-
+            except Exception:
+                app.logger.exception("Unable to save OCR document")
+                flash("Unable to save scanned document.", "danger")
+                return redirect(url_for("ocr_scanner"))
             finally:
                 conn.close()
 
             flash("OCR document saved successfully!", "success")
             return redirect(url_for("my_documents"))
 
-        # SCAN DOCUMENT
+        # Upload and scan a new document.
         file = request.files.get("file")
-
         if not file or not file.filename:
             flash("Please select a document.", "warning")
-
-        elif not allowed_file(file.filename):
-            flash("Only PDF, PNG, JPG and JPEG files are allowed.", "danger")
-
-        else:
-
-            safe_name = secure_filename(file.filename)
-
-            stored_name = (
-                f"ocr_{session['user_id']}_"
-                + secrets.token_hex(8)
-                + "_"
-                + safe_name
+            return render_template(
+                "ocr_scanner.html",
+                extracted_text="",
+                detected_dates=[],
+                detected_expiry_date="",
+                pending_file=""
             )
 
+        if not allowed_file(file.filename):
+            flash("Only PDF, PNG, JPG and JPEG files are allowed.", "danger")
+            return render_template(
+                "ocr_scanner.html",
+                extracted_text="",
+                detected_dates=[],
+                detected_expiry_date="",
+                pending_file=""
+            )
+
+        try:
+            stored_name = make_stored_filename(
+                session["user_id"], file.filename, prefix=f"ocr_{session['user_id']}_"
+            )
             file_path = os.path.join(UPLOAD_FOLDER, stored_name)
+            file.save(file_path)
 
-            try:
-                file.save(file_path)
-
-                extracted_text = extract_text(file_path)
-
-                if (
-                    not extracted_text
-                    or not extracted_text.strip()
-                    or extracted_text.startswith("OCR Error:")
-                    or extracted_text.startswith("Error:")
-                ):
-                    raise ValueError(
-                        extracted_text or
-                        "No readable text found in this document."
-                    )
-
-                # DETECT DATES
-                date_pattern = (
-                    r"\b(?:"            flash(f"Database Error: {str(os.error)}", "danger")
-                return redirect(url_for("ocr_scanner"))
-                    r"\d{1,2}[/-]\d{1,2}[/-]\d{4}"
-                    r"|"
-                    r"\d{4}-\d{2}-\d{2}"
-                    r")\b"
+            extracted_text = extract_text(file_path)
+            if not extracted_text or not extracted_text.strip():
+                raise ValueError(
+                    "No readable text found. Please upload a clearer document."
                 )
 
-                detected_dates = re.findall(
-                    date_pattern,
-                    extracted_text
-                )
+            date_pattern = (
+                r"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\b"
+            )
+            detected_dates = re.findall(date_pattern, extracted_text)
+            detected_expiry_date = ""
 
-                # DETECT EXPIRY DATE
-                expiry_pattern = (
-                    r"(?:expiry\s*date|expiry|"
-                    r"expiration\s*date|expiration|"
-                    r"valid\s*until|valid\s*up\s*to|valid\s*upto)"
-                    r"\s*[:\-]?\s*("
-                    + date_pattern
-                    + r")"
-                )
+            formats = ("%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d")
+            for raw_date in detected_dates:
+                for fmt in formats:
+                    try:
+                        parsed = datetime.strptime(raw_date, fmt).date()
+                        detected_expiry_date = parsed.isoformat()
+                        break
+                    except ValueError:
+                        continue
+                if detected_expiry_date:
+                    break
 
-                match = re.search(
-                    expiry_pattern,
-                    extracted_text,
-                    re.IGNORECASE
-                )
+            return render_template(
+                "ocr_scanner.html",
+                extracted_text=extracted_text,
+                detected_dates=detected_dates,
+                detected_expiry_date=detected_expiry_date,
+                pending_file=stored_name
+            )
 
-                if match:
-
-                    raw_date = match.group(1)
-
-                    formats = [
-                        "%d/%m/%Y",
-                        "%d-%m-%Y",
-                        "%Y-%m-%d"
-                    ]
-
-                    for fmt in formats:
-                        try:
-                            parsed_date = datetime.strptime(
-                                raw_date, fmt
-                            ).date()
-
-                            detected_expiry_date = parsed_date.isoformat()
-                            break
-
-                        except ValueError:
-                            continue
-
-                pending_file = stored_name
-
-                flash("Document scanned successfully!", "success")
-
-            except Exception as error:
-
-                if os.path.exists(file_path):
-                    os.remove(file_path)
-
-                print("OCR Error:", error)
-
-                flash(str(error), "danger")
-
-                extracted_text = ""
-                detected_dates = []
-                detected_expiry_date = ""
-                pending_file = ""
+        except Exception as error:
+            if "file_path" in locals() and os.path.isfile(file_path):
+                os.remove(file_path)
+            app.logger.exception("OCR scanning failed")
+            flash(str(error), "danger")
+            return render_template(
+                "ocr_scanner.html",
+                extracted_text="",
+                detected_dates=[],
+                detected_expiry_date="",
+                pending_file=""
+            )
 
     return render_template(
         "ocr_scanner.html",
-        extracted_text=extracted_text,
-        detected_dates=detected_dates,
-        detected_expiry_date=detected_expiry_date,
-        pending_file=pending_file
+        extracted_text="",
+        detected_dates=[],
+        detected_expiry_date="",
+        pending_file=""
     )
 
 
-
-# =====================================================
-# OCR SCANNER
-# =====================================================
-
-
-
-# =====================================================
+# =========================================================
 # FAMILY MEMBERS
-# =====================================================
+# =========================================================
 
 @app.route("/family_members", methods=["GET", "POST"])
 @login_required
 def family_members():
-
     conn = get_db()
-
     try:
-
         if request.method == "POST":
-
-            member_name = request.form.get(
-                "member_name", ""
-            ).strip()
-
-            relationship = request.form.get(
-                "relationship", ""
-            ).strip()
+            member_name = request.form.get("member_name", "").strip()
+            relationship = request.form.get("relationship", "").strip()
 
             if not member_name:
-
-                flash("Please enter a family member name.")
-
+                flash("Please enter a family member name.", "warning")
             else:
-
                 conn.execute("""
-                    INSERT INTO family_members (
-                        user_id,
-                        member_name,
-                        relationship
-                    )
+                    INSERT INTO family_members
+                        (user_id, member_name, relationship)
                     VALUES (?, ?, ?)
-                """, (
-                    session["user_id"],
-                    member_name,
-                    relationship
-                ))
-
+                """, (session["user_id"], member_name, relationship))
                 conn.commit()
-
-                flash(
-                    "Family member added successfully!",
-                    "success"
-                )
+                flash("Family member added successfully!", "success")
 
         members = conn.execute("""
             SELECT *
             FROM family_members
             WHERE user_id = ?
             ORDER BY id DESC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
+        """, (session["user_id"],)).fetchall()
     finally:
         conn.close()
 
-    return render_template(
-        "family_members.html",
-        members=members
-    )
+    return render_template("family_members.html", members=members)
 
 
-# =====================================================
-# DELETE FAMILY MEMBER
-# =====================================================
-
-@app.route(
-    "/delete_family_member/<int:member_id>",
-    methods=["POST"]
-)
+@app.route("/delete_family_member/<int:member_id>", methods=["POST"])
 @login_required
 def delete_family_member(member_id):
-
     conn = get_db()
-
     try:
-
         conn.execute("""
             UPDATE documents
             SET family_member_id = NULL
-            WHERE family_member_id = ?
-            AND user_id = ?
-        """, (
-            member_id,
-            session["user_id"]
-        ))
+            WHERE family_member_id = ? AND user_id = ?
+        """, (member_id, session["user_id"]))
 
         conn.execute("""
             DELETE FROM family_members
             WHERE id = ? AND user_id = ?
-        """, (
-            member_id,
-            session["user_id"]
-        ))
-
+        """, (member_id, session["user_id"]))
         conn.commit()
-
+        flash("Family member deleted successfully!", "success")
     finally:
         conn.close()
-
-    flash(
-        "Family member deleted successfully!",
-        "success"
-    )
 
     return redirect(url_for("family_members"))
 
 
-# =====================================================
+# =========================================================
 # MY DOCUMENTS
-# =====================================================
+# =========================================================
 
 @app.route("/my_documents")
 @login_required
 def my_documents():
-
     conn = get_db()
-
     try:
-
         documents = conn.execute("""
             SELECT
                 documents.*,
@@ -1062,31 +689,22 @@ def my_documents():
                 AND documents.user_id = family_members.user_id
             WHERE documents.user_id = ?
             ORDER BY documents.expiry_date ASC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
+        """, (session["user_id"],)).fetchall()
     finally:
         conn.close()
 
-    return render_template(
-        "my_documents.html",
-        documents=documents
-    )
+    return render_template("my_documents.html", documents=documents)
 
 
-# =====================================================
+# =========================================================
 # RENEWAL HISTORY
-# =====================================================
+# =========================================================
 
 @app.route("/renewal_history")
 @login_required
 def renewal_history():
-
     conn = get_db()
-
     try:
-
         history = conn.execute("""
             SELECT
                 renewal_history.*,
@@ -1098,376 +716,249 @@ def renewal_history():
                 ON documents.family_member_id = family_members.id
             WHERE renewal_history.user_id = ?
             ORDER BY renewal_history.id DESC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
+        """, (session["user_id"],)).fetchall()
     finally:
         conn.close()
 
-    return render_template(
-        "renewal_history.html",
-        history=history
-    )
+    return render_template("renewal_history.html", history=history)
 
 
-# =====================================================
+# =========================================================
 # EXPIRY CALENDAR
-# =====================================================
+# =========================================================
 
 @app.route("/expiry_calendar")
 @login_required
 def expiry_calendar():
-
     conn = get_db()
-
     try:
-
         documents = conn.execute("""
-            SELECT
-                id,
-                document_name,
-                category,
-                expiry_date
+            SELECT id, document_name, category, expiry_date
             FROM documents
             WHERE user_id = ?
             ORDER BY expiry_date ASC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
+        """, (session["user_id"],)).fetchall()
     finally:
         conn.close()
 
-    return render_template(
-        "expiry_calendar.html",
-        documents=documents
-    )
+    return render_template("expiry_calendar.html", documents=documents)
 
 
-# =====================================================
+# =========================================================
 # RENEW DOCUMENT
-# =====================================================
+# =========================================================
 
-@app.route(
-    "/renew_document/<int:document_id>",
-    methods=["GET", "POST"]
-)
+@app.route("/renew_document/<int:document_id>", methods=["GET", "POST"])
 @login_required
 def renew_document(document_id):
-
     conn = get_db()
-
     try:
-
         doc = conn.execute("""
             SELECT *
             FROM documents
             WHERE id = ? AND user_id = ?
-        """, (
-            document_id,
-            session["user_id"]
-        )).fetchone()
+        """, (document_id, session["user_id"])).fetchone()
 
         if not doc:
-
             flash("Document not found.", "danger")
-
             return redirect(url_for("my_documents"))
 
         if request.method == "POST":
-
-            new_expiry_date = request.form.get(
-                "new_expiry_date", ""
-            ).strip()
-
+            new_expiry_date = request.form.get("new_expiry_date", "").strip()
             new_date = valid_date(new_expiry_date)
 
             if not new_date:
-
-                flash(
-                    "Please enter a valid expiry date.",
-                    "danger"
-                )
-
+                flash("Please enter a valid expiry date.", "danger")
                 return redirect(url_for(
-                    "renew_document",
-                    document_id=document_id
+                    "renew_document", document_id=document_id
                 ))
 
-            old_expiry_date = doc["expiry_date"]
-
-            if new_expiry_date <= old_expiry_date:
-
+            old_date = valid_date(doc["expiry_date"])
+            if old_date and new_date <= old_date:
                 flash(
                     "New expiry date must be later than the current expiry date.",
                     "warning"
                 )
-
                 return redirect(url_for(
-                    "renew_document",
-                    document_id=document_id
+                    "renew_document", document_id=document_id
                 ))
-
-            renewal_date = get_today().isoformat()
 
             conn.execute("""
                 INSERT INTO renewal_history (
-                    document_id,
-                    user_id,
-                    document_name,
-                    old_expiry_date,
-                    new_expiry_date,
-                    renewal_date
+                    document_id, user_id, document_name,
+                    old_expiry_date, new_expiry_date, renewal_date
                 )
                 VALUES (?, ?, ?, ?, ?, ?)
             """, (
                 document_id,
                 session["user_id"],
                 doc["document_name"],
-                old_expiry_date,
+                doc["expiry_date"],
                 new_expiry_date,
-                renewal_date
+                get_today().isoformat()
             ))
 
             conn.execute("""
                 UPDATE documents
                 SET expiry_date = ?
                 WHERE id = ? AND user_id = ?
-            """, (
-                new_expiry_date,
-                document_id,
-                session["user_id"]
-            ))
+            """, (new_expiry_date, document_id, session["user_id"]))
 
-            # Allow reminders for the new expiry date
-            conn.execute("""
-                DELETE FROM sent_reminders
-                WHERE document_id = ?
-            """, (document_id,))
-
-            conn.commit()
-
-            flash(
-                "Document renewed successfully!",
-                "success"
+            # A renewed document can receive reminders for its new expiry date.
+            conn.execute(
+                "DELETE FROM sent_reminders WHERE document_id = ?",
+                (document_id,)
             )
-
+            conn.commit()
+            flash("Document renewed successfully!", "success")
             return redirect(url_for("my_documents"))
-
     finally:
         conn.close()
 
-    return render_template(
-        "renew_document.html",
-        doc=doc
-    )
+    return render_template("renew_document.html", doc=doc)
 
 
-# =====================================================
+# =========================================================
 # DOWNLOAD DOCUMENT
-# =====================================================
+# =========================================================
 
 @app.route("/download/<int:document_id>")
 @login_required
 def download_document(document_id):
-
-    doc = user_document(document_id)
+    doc = get_user_document(document_id)
 
     if not doc:
-
         flash("Document not found.", "danger")
+        return redirect(url_for("my_documents"))
 
+    file_path = os.path.join(UPLOAD_FOLDER, doc["file_name"])
+    if not os.path.isfile(file_path):
+        flash("The document file is missing from storage.", "danger")
         return redirect(url_for("my_documents"))
 
     return send_from_directory(
-        app.config["UPLOAD_FOLDER"],
+        UPLOAD_FOLDER,
         doc["file_name"],
         as_attachment=True
     )
 
 
-# =====================================================
+# =========================================================
 # DELETE DOCUMENT
-# =====================================================
+# =========================================================
 
-@app.route(
-    "/delete/<int:document_id>",
-    methods=["POST"]
-)
+@app.route("/delete/<int:document_id>", methods=["POST"])
 @login_required
 def delete_document(document_id):
-
     conn = get_db()
-
     try:
-
         doc = conn.execute("""
             SELECT file_name
             FROM documents
             WHERE id = ? AND user_id = ?
-        """, (
-            document_id,
-            session["user_id"]
-        )).fetchone()
+        """, (document_id, session["user_id"])).fetchone()
 
         if not doc:
-
-            flash("Document not found.")
-
+            flash("Document not found.", "danger")
             return redirect(url_for("my_documents"))
 
-        # Delete related history first
         conn.execute("""
             DELETE FROM renewal_history
             WHERE document_id = ? AND user_id = ?
-        """, (
-            document_id,
-            session["user_id"]
-        ))
+        """, (document_id, session["user_id"]))
 
-        conn.execute("""
-            DELETE FROM sent_reminders
-            WHERE document_id = ?
-        """, (document_id,))
+        conn.execute(
+            "DELETE FROM sent_reminders WHERE document_id = ?",
+            (document_id,)
+        )
 
         conn.execute("""
             DELETE FROM documents
             WHERE id = ? AND user_id = ?
-        """, (
-            document_id,
-            session["user_id"]
-        ))
-
+        """, (document_id, session["user_id"]))
         conn.commit()
 
-        file_path = os.path.join(
-            UPLOAD_FOLDER,
-            doc["file_name"]
-        )
-
+        file_path = os.path.join(UPLOAD_FOLDER, doc["file_name"])
         if os.path.isfile(file_path):
             os.remove(file_path)
 
-        flash(
-            "Document deleted successfully.",
-            "success"
-        )
-
+        flash("Document deleted successfully.", "success")
     finally:
         conn.close()
 
     return redirect(url_for("my_documents"))
 
 
-# =====================================================
+# =========================================================
 # REPORTS AND ANALYTICS
-# =====================================================
+# =========================================================
 
 @app.route("/reports")
 @login_required
 def reports():
-
     conn = get_db()
-
     try:
-
         documents = conn.execute("""
             SELECT category, expiry_date
             FROM documents
             WHERE user_id = ?
-        """, (
-            session["user_id"],
-        )).fetchall()
+        """, (session["user_id"],)).fetchall()
 
         category_stats = conn.execute("""
             SELECT
-                COALESCE(category, 'Uncategorized') AS category,
+                COALESCE(NULLIF(category, ''), 'Uncategorized') AS category,
                 COUNT(*) AS total
             FROM documents
             WHERE user_id = ?
-            GROUP BY category
+            GROUP BY COALESCE(NULLIF(category, ''), 'Uncategorized')
             ORDER BY total DESC
-        """, (
-            session["user_id"],
-        )).fetchall()
-
+        """, (session["user_id"],)).fetchall()
     finally:
         conn.close()
 
     today = get_today()
-
     total = len(documents)
-
     expired = 0
     expiring_soon = 0
     valid = 0
 
     for doc in documents:
-
         expiry = valid_date(doc["expiry_date"])
-
         if not expiry:
             continue
-
         days_left = (expiry - today).days
-
         if days_left < 0:
             expired += 1
-
         elif days_left <= 30:
             expiring_soon += 1
-
         else:
             valid += 1
 
     return render_template(
         "reports.html",
+        documents=documents,
+        category_stats=category_stats,
         total=total,
         expired=expired,
         expiring_soon=expiring_soon,
-        valid=valid,
-        category_stats=category_stats
+        valid=valid
     )
 
 
-# =====================================================
-# LOGOUT
-# =====================================================
-
-@app.route("/logout")
-def logout():
-
-    session.clear()
-
-    flash(
-        "You have been logged out.",
-        "success"
-    )
-
-    return redirect(url_for("login"))
-
-
-# =====================================================
-# GMAIL EXPIRY REMINDER SYSTEM
-# =====================================================
+# =========================================================
+# EMAIL EXPIRY REMINDERS
+# =========================================================
 
 def send_expiry_reminders():
-
     gmail_address = os.environ.get("GMAIL_ADDRESS")
-
     gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
 
     if not gmail_address or not gmail_password:
-
-        print("Gmail settings missing. Reminders skipped.")
-
+        app.logger.warning("Gmail settings missing. Reminders skipped.")
         return
 
     conn = get_db()
-
     try:
-
         documents = conn.execute("""
             SELECT
                 d.id,
@@ -1476,26 +967,24 @@ def send_expiry_reminders():
                 d.reminder_days,
                 u.email,
                 u.first_name
-            FROM documents d
-            JOIN users u
-                ON d.user_id = u.id
+            FROM documents AS d
+            JOIN users AS u ON d.user_id = u.id
             WHERE d.email_reminder = 1
         """).fetchall()
 
         today = get_today()
 
         for doc in documents:
-
             expiry = valid_date(doc["expiry_date"])
-
             if not expiry:
                 continue
 
             days_left = (expiry - today).days
-
-            selected_days = (
-                doc["reminder_days"] or ""
-            ).split(",")
+            selected_days = {
+                item.strip()
+                for item in (doc["reminder_days"] or "").split(",")
+                if item.strip()
+            }
 
             if str(days_left) not in selected_days:
                 continue
@@ -1503,137 +992,95 @@ def send_expiry_reminders():
             already_sent = conn.execute("""
                 SELECT id
                 FROM sent_reminders
-                WHERE document_id = ?
-                AND days_before = ?
-            """, (
-                doc["id"],
-                days_left
-            )).fetchone()
+                WHERE document_id = ? AND days_before = ?
+            """, (doc["id"], days_left)).fetchone()
 
             if already_sent:
                 continue
 
             message = EmailMessage()
-
             message["Subject"] = (
                 f"DocuAlert: {doc['document_name']} expiry reminder"
             )
-
             message["From"] = gmail_address
-
             message["To"] = doc["email"]
+            message.set_content(
+                f"""Hello {doc['first_name']},
 
-            message.set_content(f"""
-Hello {doc['first_name']},
+This is an expiry reminder from DocuAlert.
 
-This is a reminder from DocuAlert.
-
-Your document '{doc['document_name']}' will expire in {days_left} days.
-
+Your document "{doc['document_name']}" will expire in {days_left} day(s).
 Expiry date: {expiry.strftime('%d-%m-%Y')}
 
-Please plan your renewal before the expiry date.
+Please take the necessary steps for renewal.
 
 Regards,
 DocuAlert Team
-""")
+"""
+            )
 
             try:
-
                 with smtplib.SMTP(
-                    "smtp.gmail.com",
-                    587,
-                    timeout=30
+                    "smtp.gmail.com", 587, timeout=30
                 ) as server:
-
                     server.starttls()
-
-                    server.login(
-                        gmail_address,
-                        gmail_password
-                    )
-
+                    server.login(gmail_address, gmail_password)
                     server.send_message(message)
 
                 conn.execute("""
-                    INSERT OR IGNORE INTO sent_reminders (
-                        document_id,
-                        days_before,
-                        sent_at
-                    )
+                    INSERT OR IGNORE INTO sent_reminders
+                        (document_id, days_before, sent_at)
                     VALUES (?, ?, ?)
                 """, (
                     doc["id"],
                     days_left,
                     datetime.now(TIMEZONE).isoformat()
                 ))
-
                 conn.commit()
-
-                print(
-                    "Reminder sent:",
+                app.logger.info(
+                    "Reminder sent for document %s", doc["document_name"]
+                )
+            except Exception:
+                app.logger.exception(
+                    "Email sending failed for document %s",
                     doc["document_name"]
                 )
-
-            except Exception as error:
-
-                print(
-                    "Email sending failed:",
-                    error
-                )
-
     finally:
         conn.close()
 
 
-# =====================================================
-# TEST REMINDER ROUTE
-# =====================================================
-
 @app.route("/test-reminder")
 @login_required
 def test_reminder():
-
     send_expiry_reminders()
-
     flash(
-        "Reminder check completed! Check your email and server logs.",
-        "success"
+        "Reminder check completed. Check your email and server logs.",
+        "info"
     )
-
     return redirect(url_for("dashboard"))
 
 
-# =====================================================
-# ERROR HANDLER
-# =====================================================
+# =========================================================
+# ERROR HANDLERS
+# =========================================================
 
 @app.errorhandler(413)
 def file_too_large(error):
-
-    flash(
-        "File is too large. Maximum allowed size is 10 MB.",
-        "danger"
-    )
-
+    flash("File is too large. Maximum allowed size is 10 MB.", "danger")
     return redirect(url_for("add_document"))
 
 
-# =====================================================
+# =========================================================
 # SCHEDULER
-# =====================================================
+# =========================================================
 
 def start_scheduler():
-
     global scheduler
 
     if scheduler and scheduler.running:
         return
 
-    scheduler = BackgroundScheduler(
-        timezone="Asia/Kolkata"
-    )
-
+    scheduler = BackgroundScheduler(timezone=TIMEZONE)
     scheduler.add_job(
         send_expiry_reminders,
         trigger="cron",
@@ -1644,61 +1091,28 @@ def start_scheduler():
         max_instances=1,
         coalesce=True
     )
-
     scheduler.start()
 
-    print("DocuAlert reminder scheduler started.")
-
-    print("Daily reminder time: 9:00 AM IST")
+    app.logger.info("DocuAlert scheduler started. Daily time: 9:00 AM IST")
 
 
-# =====================================================
+# =========================================================
 # APPLICATION STARTUP
-# =====================================================
+# =========================================================
 
 init_db()
-
-print("DATABASE PATH:", DB_PATH)
-
-conn = get_db()
-
-try:
-
-    tables = conn.execute("""
-        SELECT name
-        FROM sqlite_master
-        WHERE type = 'table'
-    """).fetchall()
-
-    print(
-        "DATABASE TABLES:",
-        [row["name"] for row in tables]
-    )
-
-finally:
-    conn.close()
-
-
-# For Render/Gunicorn:
-# Set ENABLE_SCHEDULER=1 only when running one web worker.
-# For multiple workers, run the scheduler as a separate service.
 
 if os.environ.get("ENABLE_SCHEDULER") == "1":
     start_scheduler()
 
 
-# =====================================================
-# RUN LOCAL APPLICATION
-# =====================================================
-
 if __name__ == "__main__":
-
     if not scheduler:
         start_scheduler()
 
     app.run(
-        host="127.0.0.1",
-        port=8000,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 8000)),
         debug=False,
         use_reloader=False
     )
