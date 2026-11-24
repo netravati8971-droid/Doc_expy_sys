@@ -113,6 +113,11 @@ def init_db():
             ALTER TABLE documents
             ADD COLUMN reminder_days TEXT DEFAULT '30,15,7,2'
         """)
+        if "family_member_id" not in document_columns:
+        conn.execute("""
+        ALTER TABLE documents
+        ADD COLUMN family_member_id INTEGER
+    """)
             # RENEWAL HISTORY TABLE
     conn.execute("""
         CREATE TABLE IF NOT EXISTS renewal_history (
