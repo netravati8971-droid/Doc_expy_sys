@@ -1096,10 +1096,12 @@ def start_scheduler():
     app.logger.info("DocuAlert scheduler started. Daily time: 9:00 AM IST")
     try:
         start_scheduler()
-        app.logger.warning("DOCUALERT SCHEDULER CHECK: running=%s", scheduler.running)
+        app.logger.warning(
+            "DOCUALERT SCHEDULER CHECK: running=%s",
+            scheduler.running
+        )
     except Exception:
         app.logger.exception("DOCUALERT SCHEDULER FAILED TO START")
-
 # =========================================================
 # APPLICATION STARTUP
 # =========================================================
