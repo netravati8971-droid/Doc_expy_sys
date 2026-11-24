@@ -1081,6 +1081,7 @@ def start_scheduler():
         return
 
     scheduler = BackgroundScheduler(timezone=TIMEZONE)
+
     scheduler.add_job(
         send_expiry_reminders,
         trigger="cron",
@@ -1091,17 +1092,13 @@ def start_scheduler():
         max_instances=1,
         coalesce=True
     )
+
     scheduler.start()
 
-    app.logger.info("DocuAlert scheduler started. Daily time: 9:00 AM IST")
-    try:
-        start_scheduler()
-        app.logger.warning(
-            "DOCUALERT SCHEDULER CHECK: running=%s",
-            scheduler.running
-        )
-    except Exception:
-        app.logger.exception("DOCUALERT SCHEDULER FAILED TO START")
+    app.logger.warning(
+        "DOCUALERT SCHEDULER CHECK: running=%s",
+        scheduler.running
+    )
 # =========================================================
 # APPLICATION STARTUP
 # =========================================================
@@ -1109,7 +1106,11 @@ def start_scheduler():
 init_db()
 
 if os.environ.get("ENABLE_SCHEDULER") == "1":
-    start_scheduler()
+    try:
+        start_scheduler()
+        app.logger.info("DocuAlert scheduler started successfully.")
+    except Exception:
+        app.logger.exception("DOCUALERT SCHEDULER FAILED TO START")
 
 
 if __name__ == "__main__":
