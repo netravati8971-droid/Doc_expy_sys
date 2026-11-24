@@ -38,13 +38,7 @@ TIMEZONE = ZoneInfo("Asia/Kolkata")
 
 
 # DATABASE CONNECTION
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
 
-
-# CREATE DATABASE TABLES
 def init_db():
     conn = get_db()
 
@@ -57,7 +51,7 @@ def init_db():
             password TEXT NOT NULL
         )
     """)
-        # FAMILY MEMBERS TABLE
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS family_members (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -94,18 +88,19 @@ def init_db():
         )
     """)
 
-    # Add reminder columns if missing
     document_columns = [
         row["name"]
         for row in conn.execute(
             "PRAGMA table_info(documents)"
         ).fetchall()
     ]
+
     if "email_reminder" not in document_columns:
         conn.execute("""
             ALTER TABLE documents
             ADD COLUMN email_reminder INTEGER DEFAULT 1
         """)
+
     if "reminder_days" not in document_columns:
         conn.execute("""
             ALTER TABLE documents
@@ -118,8 +113,6 @@ def init_db():
             ADD COLUMN family_member_id INTEGER
         """)
 
-    
-            # RENEWAL HISTORY TABLE
     conn.execute("""
         CREATE TABLE IF NOT EXISTS renewal_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -134,7 +127,6 @@ def init_db():
         )
     """)
 
-    # Store already sent reminders
     conn.execute("""
         CREATE TABLE IF NOT EXISTS sent_reminders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -147,6 +139,7 @@ def init_db():
 
     conn.commit()
     conn.close()
+
 
 
 # LOGIN PROTECTION
