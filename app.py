@@ -712,11 +712,6 @@ def add_document():
         members=members
     )
 
-
-# =====================================================
-# OCR SCANNER
-# =====================================================
-
 @app.route("/ocr_scanner", methods=["GET", "POST"])
 @login_required
 def ocr_scanner():
@@ -730,10 +725,7 @@ def ocr_scanner():
 
         action = request.form.get("action", "scan")
 
-        # ---------------------------------------------
-        # SAVE OCR DOCUMENT
-        # ---------------------------------------------
-
+        # SAVE SCANNED DOCUMENT
         if action == "save_document":
 
             document_name = request.form.get(
@@ -754,9 +746,7 @@ def ocr_scanner():
 
             safe_name = secure_filename(pending_file)
 
-            expected_prefix = (
-                f"ocr_{session['user_id']}_"
-            )
+            expected_prefix = f"ocr_{session['user_id']}_"
 
             if (
                 not document_name
@@ -766,38 +756,23 @@ def ocr_scanner():
                 or not allowed_file(safe_name)
                 or not valid_date(expiry_date)
             ):
-
                 flash("Invalid document details.", "danger")
-
                 return redirect(url_for("ocr_scanner"))
 
-            file_path = os.path.join(
-                UPLOAD_FOLDER,
-                safe_name
-            )
+            file_path = os.path.join(UPLOAD_FOLDER, safe_name)
 
             if not os.path.isfile(file_path):
-
-                flash(
-                    "Scanned file not found. Please scan again.",
-                    "danger"
-                )
-
+                flash("Scanned file not found. Please scan again.", "danger")
                 return redirect(url_for("ocr_scanner"))
 
             conn = get_db()
 
             try:
-
                 conn.execute("""
                     INSERT INTO documents (
-                        user_id,
-                        document_name,
-                        category,
-                        expiry_date,
-                        file_name,
-                        email_reminder,
-                        reminder_days
+                        user_id, document_name, category,
+                        expiry_date, file_name,
+                        email_reminder, reminder_days
                     )
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, (
@@ -812,44 +787,29 @@ def ocr_scanner():
 
                 conn.commit()
 
-            except Exception:
+                except Exception as error:
+                conn.rollback()
+                import traceback
 
-                flash(
-                    "Unable to save scanned document.",
-                    "danger"
-                )
+                print("========== OCR SAVE ERROR ==========")
+                traceback.print_exc()
+                print("====================================")
 
-                return redirect(url_for("ocr_scanner"))
 
             finally:
                 conn.close()
 
-            flash(
-                "OCR document saved successfully!",
-                "success"
-            )
-
+            flash("OCR document saved successfully!", "success")
             return redirect(url_for("my_documents"))
 
-        # ---------------------------------------------
         # SCAN DOCUMENT
-        # ---------------------------------------------
-
         file = request.files.get("file")
 
         if not file or not file.filename:
-
-            flash(
-                "Please select a document.",
-                "warning"
-            )
+            flash("Please select a document.", "warning")
 
         elif not allowed_file(file.filename):
-
-            flash(
-                "Only PDF, PNG, JPG and JPEG files are allowed.",
-                "danger"
-            )
+            flash("Only PDF, PNG, JPG and JPEG files are allowed.", "danger")
 
         else:
 
@@ -862,28 +822,31 @@ def ocr_scanner():
                 + safe_name
             )
 
-            file_path = os.path.join(
-                UPLOAD_FOLDER,
-                stored_name
-            )
+            file_path = os.path.join(UPLOAD_FOLDER, stored_name)
 
             try:
-
                 file.save(file_path)
 
                 extracted_text = extract_text(file_path)
 
-                if not extracted_text or not extracted_text.strip():
-
+                if (
+                    not extracted_text
+                    or not extracted_text.strip()
+                    or extracted_text.startswith("OCR Error:")
+                    or extracted_text.startswith("Error:")
+                ):
                     raise ValueError(
+                        extracted_text or
                         "No readable text found in this document."
                     )
 
-                # Detect date formats
+                # DETECT DATES
                 date_pattern = (
-                    r"\b("
-                    r"(?:\d{1,2}[/-]\d{1,2}[/-]\d{4})"
-                    r"|(?:\d{4}-\d{2}-\d{2})"
+                    r"\b(?:"            flash(f"Database Error: {str(os.error)}", "danger")
+                return redirect(url_for("ocr_scanner"))
+                    r"\d{1,2}[/-]\d{1,2}[/-]\d{4}"
+                    r"|"
+                    r"\d{4}-\d{2}-\d{2}"
                     r")\b"
                 )
 
@@ -892,13 +855,14 @@ def ocr_scanner():
                     extracted_text
                 )
 
-                # Detect expiry date using its label
+                # DETECT EXPIRY DATE
                 expiry_pattern = (
-                    r"(?:expiry\s*date|expiry|expiration\s*date|"
-                    r"expiration|valid\s*until|valid\s*up\s*to|"
-                    r"valid\s*upto)"
-                    r"\s*[:\-]?\s*"
+                    r"(?:expiry\s*date|expiry|"
+                    r"expiration\s*date|expiration|"
+                    r"valid\s*until|valid\s*up\s*to|valid\s*upto)"
+                    r"\s*[:\-]?\s*("
                     + date_pattern
+                    + r")"
                 )
 
                 match = re.search(
@@ -918,18 +882,12 @@ def ocr_scanner():
                     ]
 
                     for fmt in formats:
-
                         try:
-
                             parsed_date = datetime.strptime(
-                                raw_date,
-                                fmt
+                                raw_date, fmt
                             ).date()
 
-                            detected_expiry_date = (
-                                parsed_date.isoformat()
-                            )
-
+                            detected_expiry_date = parsed_date.isoformat()
                             break
 
                         except ValueError:
@@ -937,22 +895,16 @@ def ocr_scanner():
 
                 pending_file = stored_name
 
-                flash(
-                    "Document scanned successfully!",
-                    "success"
-                )
+                flash("Document scanned successfully!", "success")
 
             except Exception as error:
 
                 if os.path.exists(file_path):
                     os.remove(file_path)
 
-                print("OCR error:", error)
+                print("OCR Error:", error)
 
-                flash(
-                    str(error),
-                    "danger"
-                )
+                flash(str(error), "danger")
 
                 extracted_text = ""
                 detected_dates = []
@@ -966,6 +918,13 @@ def ocr_scanner():
         detected_expiry_date=detected_expiry_date,
         pending_file=pending_file
     )
+
+
+
+# =====================================================
+# OCR SCANNER
+# =====================================================
+
 
 
 # =====================================================
