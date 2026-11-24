@@ -2,6 +2,7 @@
 import os
 import shutil
 import pytesseract
+import pymupdf
 
 if os.name == "nt":
     pytesseract.pytesseract.tesseract_cmd = (
