@@ -45,7 +45,10 @@
         `;
 
         const label = document.createElement("label");
+        label.classList.add("notranslate");
+
         label.textContent = "🌐 Language: ";
+
         label.style.fontWeight = "bold";
 
         const select = document.createElement("select");
@@ -62,6 +65,7 @@
         languages.forEach(function (language) {
             const option = document.createElement("option");
             option.value = language[0];
+            option.classList.add("notranslate");
             option.textContent = language[1];
             select.appendChild(option);
         });
