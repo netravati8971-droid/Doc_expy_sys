@@ -286,6 +286,23 @@
                 width: 100%;
             }
         }
+        .language-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: white;
+    padding: 9px 12px;
+    border: 1px solid #eee;
+    border-radius: 9px;
+}
+
+.language-box select {
+    border: none;
+    outline: none;
+    background: transparent;
+    cursor: pointer;
+    max-width: 145px;
+}
     </style>
 </head>
 
@@ -364,6 +381,26 @@
                    class="search"
                    id="globalSearch"
                    placeholder="Search documents...">
+                   <div class="language-box">
+    <span>🌐</span>
+    <select id="languageSelect" onchange="changeDashboardLanguage()">
+        <option value="en">English</option>
+        <option value="kn">ಕನ್ನಡ (Kannada)</option>
+        <option value="hi">हिन्दी (Hindi)</option>
+        <option value="te">తెలుగు (Telugu)</option>
+        <option value="ta">தமிழ் (Tamil)</option>
+        <option value="ml">മലയാളം (Malayalam)</option>
+        <option value="mr">मराठी (Marathi)</option>
+        <option value="bn">বাংলা (Bengali)</option>
+        <option value="gu">ગુજરાતી (Gujarati)</option>
+        <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+        <option value="ur">اردو (Urdu)</option>
+        <option value="es">Español (Spanish)</option>
+        <option value="fr">Français (French)</option>
+        <option value="de">Deutsch (German)</option>
+        <option value="ar">العربية (Arabic)</option>
+    </select>
+</div>
 
             <div class="profile">
                 <div class="avatar">
@@ -702,6 +739,149 @@
 <!-- JAVASCRIPT -->
 
 <script>
+    // DASHBOARD LANGUAGE SETTINGS
+
+const dashboardTranslations = {
+    en: {
+        dashboard: "Dashboard",
+        manage: "Manage your important documents",
+        mainMenu: "MAIN MENU",
+        myDocuments: "My Documents",
+        uploadDocuments: "Upload Documents",
+        calendar: "Expiry Calendar",
+        history: "Renewal History",
+        smartFeatures: "SMART FEATURES",
+        ocr: "AI OCR Scanner",
+        family: "Family Vault",
+        reports: "Reports & Analytics",
+        account: "ACCOUNT",
+        logout: "Logout",
+        search: "Search documents...",
+        personal: "Personal Account",
+        welcome: "Hello! Welcome to DocuAlert 👋",
+        description: "Keep your important documents safe and never miss an expiry date.",
+        uploadNew: "Upload New Document",
+        total: "Total Documents",
+        allStored: "All stored documents",
+        expiring: "Expiring Soon",
+        within: "Within 30 days",
+        expired: "Expired Documents",
+        renewal: "Renewal required",
+        safe: "Safe Documents",
+        notExpiring: "Not expiring soon",
+        scanner: "Smart OCR Document Scanner",
+        scannerTitle: "AI Document Scanner",
+        extract: "Extract document details and expiry dates automatically using OCR.",
+        openScanner: "Open OCR Scanner",
+        quick: "Quick Actions",
+        upload: "Upload Document",
+        addNew: "Add a new document",
+        checkCalendar: "Check Expiry Calendar",
+        upcoming: "View upcoming expiry dates",
+        familyVault: "Family Document Vault",
+        manageFamily: "Manage family documents",
+        recent: "Recent Documents",
+        viewAll: "View All",
+        document: "Document",
+        expiryDate: "Expiry Date",
+        status: "Status",
+        noDocuments: "No documents uploaded yet.",
+        insights: "Expiry Insights",
+        reminder: "Reminder system",
+        enabled: "Enabled",
+        schedule: "Reminder schedule",
+        daily: "Daily at 9 AM",
+        tip: "Smart Document Tip",
+        tipText: "Always keep digital copies of your important documents.",
+        tipDescription: "DocuAlert helps you organize documents and track their renewal dates.",
+        footer: "© 2026 DocuAlert | Smart Document Expiry Reminder System"
+    },
+
+    kn: {
+        dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+        manage: "ನಿಮ್ಮ ಪ್ರಮುಖ ದಾಖಲೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ",
+        mainMenu: "ಮುಖ್ಯ ಮೆನು",
+        myDocuments: "ನನ್ನ ದಾಖಲೆಗಳು",
+        uploadDocuments: "ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+        calendar: "ಅವಧಿ ಕ್ಯಾಲೆಂಡರ್",
+        history: "ನವೀಕರಣ ಇತಿಹಾಸ",
+        smartFeatures: "ಸ್ಮಾರ್ಟ್ ವೈಶಿಷ್ಟ್ಯಗಳು",
+        ocr: "AI OCR ಸ್ಕ್ಯಾನರ್",
+        family: "ಕುಟುಂಬ ದಾಖಲೆಗಳು",
+        reports: "ವರದಿಗಳು ಮತ್ತು ವಿಶ್ಲೇಷಣೆ",
+        account: "ಖಾತೆ",
+        logout: "ಲಾಗ್ ಔಟ್",
+        search: "ದಾಖಲೆಗಳನ್ನು ಹುಡುಕಿ...",
+        personal: "ವೈಯಕ್ತಿಕ ಖಾತೆ",
+        welcome: "ನಮಸ್ಕಾರ! DocuAlert ಗೆ ಸ್ವಾಗತ 👋",
+        description: "ನಿಮ್ಮ ಪ್ರಮುಖ ದಾಖಲೆಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಿ ಮತ್ತು ಅವಧಿ ಮುಗಿಯುವ ದಿನಾಂಕವನ್ನು ತಪ್ಪಿಸಿಕೊಳ್ಳಬೇಡಿ.",
+        uploadNew: "ಹೊಸ ದಾಖಲೆಯನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+        total: "ಒಟ್ಟು ದಾಖಲೆಗಳು",
+        allStored: "ಸಂಗ್ರಹಿಸಿದ ಎಲ್ಲಾ ದಾಖಲೆಗಳು",
+        expiring: "ಶೀಘ್ರದಲ್ಲೇ ಅವಧಿ ಮುಗಿಯುವವು",
+        within: "30 ದಿನಗಳೊಳಗೆ",
+        expired: "ಅವಧಿ ಮುಗಿದ ದಾಖಲೆಗಳು",
+        renewal: "ನವೀಕರಣ ಅಗತ್ಯವಿದೆ",
+        safe: "ಸುರಕ್ಷಿತ ದಾಖಲೆಗಳು",
+        notExpiring: "ಶೀಘ್ರದಲ್ಲೇ ಅವಧಿ ಮುಗಿಯುವುದಿಲ್ಲ",
+        scanner: "ಸ್ಮಾರ್ಟ್ OCR ಡಾಕ್ಯುಮೆಂಟ್ ಸ್ಕ್ಯಾನರ್",
+        scannerTitle: "AI ಡಾಕ್ಯುಮೆಂಟ್ ಸ್ಕ್ಯಾನರ್",
+        extract: "OCR ಬಳಸಿ ದಾಖಲೆ ವಿವರಗಳು ಮತ್ತು ಅವಧಿ ದಿನಾಂಕಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪಡೆಯಿರಿ.",
+        openScanner: "OCR ಸ್ಕ್ಯಾನರ್ ತೆರೆಯಿರಿ",
+        quick: "ತ್ವರಿತ ಆಯ್ಕೆಗಳು",
+        upload: "ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+        addNew: "ಹೊಸ ದಾಖಲೆಯನ್ನು ಸೇರಿಸಿ",
+        checkCalendar: "ಅವಧಿ ಕ್ಯಾಲೆಂಡರ್ ಪರಿಶೀಲಿಸಿ",
+        upcoming: "ಮುಂಬರುವ ಅವಧಿ ದಿನಾಂಕಗಳನ್ನು ವೀಕ್ಷಿಸಿ",
+        familyVault: "ಕುಟುಂಬ ದಾಖಲೆ ಸಂಗ್ರಹ",
+        manageFamily: "ಕುಟುಂಬದ ದಾಖಲೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ",
+        recent: "ಇತ್ತೀಚಿನ ದಾಖಲೆಗಳು",
+        viewAll: "ಎಲ್ಲವನ್ನೂ ವೀಕ್ಷಿಸಿ",
+        document: "ದಾಖಲೆ",
+        expiryDate: "ಅವಧಿ ದಿನಾಂಕ",
+        status: "ಸ್ಥಿತಿ",
+        noDocuments: "ಇನ್ನೂ ಯಾವುದೇ ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿಲ್ಲ.",
+        insights: "ಅವಧಿ ಮಾಹಿತಿ",
+        reminder: "ಜ್ಞಾಪನೆ ವ್ಯವಸ್ಥೆ",
+        enabled: "ಸಕ್ರಿಯವಾಗಿದೆ",
+        schedule: "ಜ್ಞಾಪನೆ ವೇಳಾಪಟ್ಟಿ",
+        daily: "ಪ್ರತಿದಿನ ಬೆಳಿಗ್ಗೆ 9 ಗಂಟೆಗೆ",
+        tip: "ಸ್ಮಾರ್ಟ್ ದಾಖಲೆ ಸಲಹೆ",
+        tipText: "ನಿಮ್ಮ ಪ್ರಮುಖ ದಾಖಲೆಗಳ ಡಿಜಿಟಲ್ ಪ್ರತಿಗಳನ್ನು ಯಾವಾಗಲೂ ಇಟ್ಟುಕೊಳ್ಳಿ.",
+        tipDescription: "DocuAlert ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ವ್ಯವಸ್ಥಿತಗೊಳಿಸಲು ಮತ್ತು ನವೀಕರಣ ದಿನಾಂಕಗಳನ್ನು ಗಮನಿಸಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ.",
+        footer: "© 2026 DocuAlert | ಸ್ಮಾರ್ಟ್ ದಾಖಲೆ ಅವಧಿ ಜ್ಞಾಪನೆ ವ್ಯವಸ್ಥೆ"
+    }
+};
+
+function changeDashboardLanguage() {
+    const lang = document.getElementById("languageSelect").value;
+
+    localStorage.setItem("docualert_language", lang);
+
+    const t = dashboardTranslations[lang] || dashboardTranslations.en;
+
+    document.querySelectorAll("[data-lang]").forEach(element => {
+        const key = element.getAttribute("data-lang");
+
+        if (t[key]) {
+            element.textContent = t[key];
+        }
+    });
+
+    document.documentElement.lang = lang;
+    document.documentElement.dir =
+        (lang === "ar" || lang === "ur") ? "rtl" : "ltr";
+}
+
+function loadDashboardLanguage() {
+    const savedLanguage =
+        localStorage.getItem("docualert_language") || "en";
+
+    document.getElementById("languageSelect").value =
+        savedLanguage;
+
+    changeDashboardLanguage();
+}
 
 // DOCUMENT SEARCH
 
@@ -761,6 +941,8 @@ new Chart(document.getElementById("expiryChart"), {
 });
 
 </script>
+<script src="{{ url_for('static', filename='language.js') }}"></script>
+
 
 </body>
 </html>
