@@ -616,7 +616,9 @@ security: "🛡 معلوماتك محمية بشكل آمن."
 function changeLanguage() {
 
     const lang = document.getElementById("languageSelect").value;
+    localStorage.setItem("docualert_language", lang);
     const t = translations[lang];
+    
 
     document.getElementById("mainHeading").innerHTML = t.heading;
     document.getElementById("mainDescription").textContent = t.description;
