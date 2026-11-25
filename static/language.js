@@ -30,7 +30,7 @@
 
         const box = document.createElement("div");
         box.id = "docualert-language";
-
+        box.classList.add("notranslate");
         box.style.cssText = `
             position: fixed;
             right: 15px;
@@ -50,6 +50,7 @@
 
         const select = document.createElement("select");
         select.id = "docualert-language-select";
+        select.classList.add("notranslate");
 
         select.style.cssText = `
             padding: 7px;
