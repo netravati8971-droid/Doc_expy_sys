@@ -258,10 +258,10 @@ input[type="password"] {
                 <span id="rememberText">Remember me</span>
             </label>
 
-            <a href="#" id="forgot">Forgot Password?</a>
+            <a href="{{ url_for('forgot_password') }}" id="forgot">
+                Forgot Password?
+            </a>
         </div>
-
-
         <div class="or" id="orText">OR</div>
 
         <div class="create-account">

@@ -129,6 +129,17 @@ def init_db():
                 UNIQUE(document_id, days_before)
             )
         """)
+                # Store password reset OTPs
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS password_reset_otps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT UNIQUE NOT NULL,
+                otp_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                attempts INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
 
         # Migrate databases created by earlier versions.
         user_columns = {
@@ -158,6 +169,51 @@ def init_db():
         print("DocuAlert database initialized:", DB_PATH)
     finally:
         conn.close()
+        # =========================================================
+# PASSWORD RESET OTP EMAIL
+# =========================================================
+
+
+def send_password_reset_otp(email, otp):
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+
+    if not gmail_address or not gmail_password:
+        app.logger.error("Gmail settings are missing.")
+        return False
+
+    message = EmailMessage()
+    message["Subject"] = "DocuAlert - Password Reset OTP"
+    message["From"] = gmail_address
+    message["To"] = email
+
+    message.set_content(f"""
+Hello,
+
+Your DocuAlert password reset OTP is: {otp}
+
+This OTP is valid for 5 minutes.
+
+If you did not request this, please ignore this email.
+
+Regards,
+DocuAlert Team
+""")
+
+    try:
+        with smtplib.SMTP_SSL(
+            "smtp.gmail.com",
+            465,
+            timeout=30
+        ) as server:
+            server.login(gmail_address, gmail_password)
+            server.send_message(message)
+
+        return True
+
+    except Exception:
+        app.logger.exception("Password reset OTP email failed.")
+        return False
 
 
 # =========================================================
@@ -286,11 +342,215 @@ def register():
             conn.close()
 
     return render_template("register.html")
+# =========================================================
+# FORGOT PASSWORD - SEND OTP
+# =========================================================
+
+@app.route("/forgot_password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+
+        if not email:
+            flash("Please enter your registered email.", "warning")
+            return render_template("forgot_password.html")
+
+        conn = get_db()
+        try:
+            user = conn.execute(
+                "SELECT id FROM users WHERE email = ?",
+                (email,)
+            ).fetchone()
+
+            if not user:
+                flash("If this email is registered, an OTP will be sent.", "info")
+                return render_template("forgot_password.html")
+
+            now = datetime.now(TIMEZONE)
+            existing = conn.execute(
+                "SELECT created_at FROM password_reset_otps WHERE email = ?",
+                (email,)
+            ).fetchone()
+
+            # Limit repeated OTP requests
+            if existing and existing["created_at"]:
+                try:
+                    last_sent = datetime.fromisoformat(existing["created_at"])
+                    if last_sent.tzinfo is None:
+                        last_sent = last_sent.replace(tzinfo=TIMEZONE)
+
+                    if now - last_sent < timedelta(seconds=60):
+                        flash("Please wait 60 seconds before requesting another OTP.", "warning")
+                        return render_template("forgot_password.html")
+                except ValueError:
+                    pass
+
+            otp = f"{secrets.randbelow(1000000):06d}"
+            otp_hash = generate_password_hash(otp)
+            expires_at = (now + timedelta(minutes=5)).isoformat()
+
+            conn.execute("""
+                INSERT INTO password_reset_otps
+                    (email, otp_hash, expires_at, attempts, created_at)
+                VALUES (?, ?, ?, 0, ?)
+                ON CONFLICT(email) DO UPDATE SET
+                    otp_hash = excluded.otp_hash,
+                    expires_at = excluded.expires_at,
+                    attempts = 0,
+                    created_at = excluded.created_at
+            """, (email, otp_hash, expires_at, now.isoformat()))
+            conn.commit()
+
+        finally:
+            conn.close()
+
+        if send_password_reset_otp(email, otp):
+            flash("OTP sent to your registered email address.", "success")
+            return redirect(url_for("verify_otp", email=email))
+
+        conn = get_db()
+        try:
+            conn.execute(
+                "DELETE FROM password_reset_otps WHERE email = ?",
+                (email,)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        flash("Unable to send OTP. Please try again later.", "danger")
+
+    return render_template("forgot_password.html")
+
+# =========================================================
+# VERIFY OTP
+# =========================================================
+
+@app.route("/verify_otp", methods=["GET", "POST"])
+def verify_otp():
+    email = request.args.get("email", "").strip().lower()
+
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        otp = request.form.get("otp", "").strip()
+
+        conn = get_db()
+        try:
+            record = conn.execute("""
+                SELECT * FROM password_reset_otps
+                WHERE email = ?
+            """, (email,)).fetchone()
+
+            if not record:
+                flash("OTP not found. Please request a new OTP.", "warning")
+                return redirect(url_for("forgot_password"))
+
+            if record["attempts"] >= 5:
+                conn.execute(
+                    "DELETE FROM password_reset_otps WHERE email = ?",
+                    (email,)
+                )
+                conn.commit()
+                flash("Too many attempts. Please request a new OTP.", "danger")
+                return redirect(url_for("forgot_password"))
+
+            expiry = datetime.fromisoformat(record["expires_at"])
+
+            if datetime.now(TIMEZONE) > expiry:
+                conn.execute(
+                    "DELETE FROM password_reset_otps WHERE email = ?",
+                    (email,)
+                )
+                conn.commit()
+                flash("OTP expired. Please request a new OTP.", "warning")
+                return redirect(url_for("forgot_password"))
+
+            if not check_password_hash(record["otp_hash"], otp):
+                conn.execute("""
+                    UPDATE password_reset_otps
+                    SET attempts = attempts + 1
+                    WHERE email = ?
+                """, (email,))
+                conn.commit()
+                flash("Incorrect OTP. Please try again.", "danger")
+                return render_template("verify_otp.html", email=email)
+
+            session["password_reset_email"] = email
+            return redirect(url_for("reset_password"))
+
+        finally:
+            conn.close()
+
+    if not email:
+        return redirect(url_for("forgot_password"))
+
+    return render_template("verify_otp.html", email=email)
+
+
+# =========================================================
+# RESET PASSWORD
+# =========================================================
+
+@app.route("/reset_password", methods=["GET", "POST"])
+def reset_password():
+    email = session.get("password_reset_email")
+
+    if not email:
+        flash("Please verify your OTP first.", "warning")
+        return redirect(url_for("forgot_password"))
+
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if len(password) < 8:
+            flash("Password must contain at least 8 characters.", "warning")
+            return render_template("reset_password.html")
+
+        if password != confirm_password:
+            flash("Passwords do not match.", "danger")
+            return render_template("reset_password.html")
+
+        conn = get_db()
+        try:
+            user = conn.execute(
+                "SELECT id FROM users WHERE email = ?",
+                (email,)
+            ).fetchone()
+
+            if not user:
+                session.pop("password_reset_email", None)
+                flash("Account not found.", "danger")
+                return redirect(url_for("forgot_password"))
+
+            conn.execute("""
+                UPDATE users
+                SET password = ?
+                WHERE email = ?
+            """, (generate_password_hash(password), email))
+
+            conn.execute(
+                "DELETE FROM password_reset_otps WHERE email = ?",
+                (email,)
+            )
+
+            conn.commit()
+
+        finally:
+            conn.close()
+
+        session.pop("password_reset_email", None)
+        flash("Password changed successfully. Please log in.", "success")
+        return redirect(url_for("login"))
+
+    return render_template("reset_password.html")
+
 
 
 # =========================================================
 # LOGIN / LOGOUT
 # =========================================================
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -301,22 +561,49 @@ def login():
         conn = get_db()
         try:
             user = conn.execute(
-                "SELECT * FROM users WHERE email = ?", (email,)
+                "SELECT * FROM users WHERE email = ?",
+                (email,)
             ).fetchone()
+
+            if user:
+                stored_password = user["password"]
+                password_valid = False
+
+                # Check the current hashed password
+                try:
+                    password_valid = check_password_hash(
+                        stored_password, password
+                    )
+                except (ValueError, TypeError):
+                    password_valid = False
+
+                # Support older accounts that stored plain passwords
+                if not password_valid and stored_password == password:
+                    password_valid = True
+
+                    # Upgrade old password to a secure hash
+                    new_hash = generate_password_hash(password)
+
+                    conn.execute(
+                        "UPDATE users SET password = ? WHERE id = ?",
+                        (new_hash, user["id"])
+                    )
+                    conn.commit()
+
+                if password_valid:
+                    session.clear()
+                    session["user_id"] = user["id"]
+                    session["user_name"] = user["first_name"]
+
+                    flash("Welcome to DocuAlert!", "success")
+                    return redirect(url_for("dashboard"))
+
         finally:
             conn.close()
-
-        if user and check_password_hash(user["password"], password):
-            session.clear()
-            session["user_id"] = user["id"]
-            session["user_name"] = user["first_name"]
-            flash("Welcome to DocuAlert!", "success")
-            return redirect(url_for("dashboard"))
 
         flash("Invalid email or password.", "danger")
 
     return render_template("login.html")
-
 
 @app.route("/logout")
 def logout():

@@ -1,0 +1,121 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verify OTP | DocuAlert</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #fff7ef;
+    font-family: Arial, sans-serif;
+    padding: 20px;
+}
+
+.container {
+    width: 100%;
+    max-width: 450px;
+    background: white;
+    padding: 40px;
+    border-radius: 20px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+}
+
+h1 {
+    color: #e86500;
+    text-align: center;
+}
+
+p {
+    color: #777;
+    text-align: center;
+    line-height: 1.6;
+}
+
+label {
+    display: block;
+    margin: 25px 0 10px;
+    font-weight: bold;
+}
+
+input {
+    width: 100%;
+    padding: 15px;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    font-size: 20px;
+    text-align: center;
+    letter-spacing: 8px;
+}
+
+button {
+    width: 100%;
+    margin-top: 25px;
+    padding: 15px;
+    background: #f07818;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.back {
+    display: block;
+    text-align: center;
+    margin-top: 20px;
+    color: #e86500;
+    text-decoration: none;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+    <h1>🔐 Verify OTP</h1>
+
+    <p>Enter the 6-digit OTP sent to your registered email address.</p>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <p style="color:#d35400;">{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('verify_otp') }}">
+
+        <input type="hidden" name="email" value="{{ email }}">
+
+        <label>Enter OTP</label>
+
+        <input
+            type="text"
+            name="otp"
+            placeholder="000000"
+            maxlength="6"
+            pattern="[0-9]{6}"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            required
+        >
+
+        <button type="submit">Verify OTP</button>
+
+    </form>
+
+    <a class="back" href="{{ url_for('forgot_password') }}">
+        ← Request a new OTP
+    </a>
+
+</div>
+</body>
+</html>
