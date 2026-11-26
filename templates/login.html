@@ -205,7 +205,135 @@ input[type="password"] {
 }
 </style>
 </head>
+(function () {
 
+    // Prevent duplicate language selectors
+    if (document.getElementById("docualert-language")) {
+        return;
+    }
+
+    // Create common language selector
+    const box = document.createElement("div");
+
+    box.id = "docualert-language";
+
+    box.innerHTML = `
+        <span>🌐</span>
+        <select id="docualert-language-select" aria-label="Select language">
+            <option value="en">English</option>
+            <option value="kn">ಕನ್ನಡ</option>
+            <option value="hi">हिन्दी</option>
+            <option value="te">తెలుగు</option>
+            <option value="ta">தமிழ்</option>
+            <option value="ml">മലയാളം</option>
+            <option value="mr">मराठी</option>
+            <option value="bn">বাংলা</option>
+            <option value="gu">ગુજરાતી</option>
+            <option value="pa">ਪੰਜਾਬੀ</option>
+            <option value="ur">اردو</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="de">Deutsch</option>
+            <option value="ar">العربية</option>
+        </select>
+    `;
+
+    box.style.cssText = `
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 999999;
+        background: white;
+        padding: 10px 14px;
+        border: 1px solid #f28c28;
+        border-radius: 12px;
+        box-shadow: 0 3px 12px #0002;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    `;
+
+    document.body.appendChild(box);
+
+    const select = document.getElementById(
+        "docualert-language-select"
+    );
+
+    const savedLanguage =
+        localStorage.getItem("docualert_language") || "en";
+
+    select.value = savedLanguage;
+
+    window.googleTranslateElementInit = function () {
+
+        new google.translate.TranslateElement({
+            pageLanguage: "en",
+            includedLanguages: "kn,hi,te,ta,ml,mr,bn,gu,pa,ur,es,fr,de,ar",
+            autoDisplay: false
+        }, "docualert-google-translate");
+        
+        applySavedLanguage();
+    };
+
+    const translateContainer = document.createElement("div");
+
+    translateContainer.id = "docualert-google-translate";
+
+    translateContainer.style.display = "none";
+
+    document.body.appendChild(translateContainer);
+
+    function applySavedLanguage() {
+
+        if (savedLanguage !== "en") {
+            const languageSelect = document.querySelector(
+                ".goog-te-combo"
+            );
+
+            if (languageSelect) {
+                languageSelect.value = savedLanguage;
+                languageSelect.dispatchEvent(
+                    new Event("change")
+                );
+            }
+        }
+    }
+
+    select.addEventListener("change", function () {
+
+        const language = this.value;
+
+        localStorage.setItem(
+            "docualert_language",
+            language
+        );
+
+        const googleSelect = document.querySelector(
+            ".goog-te-combo"
+        );
+
+        if (googleSelect) {
+            googleSelect.value = language;
+            googleSelect.dispatchEvent(
+                new Event("change")
+            );
+        }
+
+        if (language === "en") {
+            location.reload();
+        }
+    });
+
+    const script = document.createElement("script");
+
+    script.src =
+        "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit";
+
+    script.async = true;
+
+    document.head.appendChild(script);
+
+})();
 <div class="container">
 
     <!-- LEFT PANEL -->
@@ -620,6 +748,6 @@ function changeLanguage() {
 }
 
 </script>
-
+<script src="{{ url_for('static', filename='language.js') }}"></script>
 </body>
 </html>
