@@ -5,7 +5,6 @@
     const STORAGE_KEY = "docualert_language";
     const DEFAULT_LANGUAGE = "en";
 
-    // Available languages
     const languages = [
         ["en", "English"],
         ["kn", "ಕನ್ನಡ (Kannada)"],
@@ -24,18 +23,42 @@
         ["ar", "العربية (Arabic)"]
     ];
 
-    // Create language selector
+    function applyGoogleLanguage(language) {
+        let attempts = 0;
+
+        const timer = setInterval(function () {
+            const googleSelect =
+                document.querySelector(".goog-te-combo");
+
+            if (googleSelect) {
+                clearInterval(timer);
+                googleSelect.value = language;
+                googleSelect.dispatchEvent(
+                    new Event("change")
+                );
+            }
+
+            attempts++;
+
+            if (attempts >= 30) {
+                clearInterval(timer);
+                console.log("Google Translate is not ready.");
+            }
+        }, 500);
+    }
+
     function createLanguageSelector() {
         if (document.getElementById("docualert-language")) return;
 
         const box = document.createElement("div");
         box.id = "docualert-language";
-        box.classList.add("notranslate");
+        box.className = "notranslate";
+
         box.style.cssText = `
             position: fixed;
             right: 15px;
             bottom: 15px;
-            z-index: 99999;
+            z-index: 999999;
             background: white;
             padding: 10px;
             border: 1px solid #f28c28;
@@ -45,15 +68,12 @@
         `;
 
         const label = document.createElement("label");
-        label.classList.add("notranslate");
-
         label.textContent = "🌐 Language: ";
-
         label.style.fontWeight = "bold";
 
         const select = document.createElement("select");
         select.id = "docualert-language-select";
-        select.classList.add("notranslate");
+        select.className = "notranslate";
 
         select.style.cssText = `
             padding: 7px;
@@ -65,7 +85,6 @@
         languages.forEach(function (language) {
             const option = document.createElement("option");
             option.value = language[0];
-            option.classList.add("notranslate");
             option.textContent = language[1];
             select.appendChild(option);
         });
@@ -76,24 +95,15 @@
         select.value = savedLanguage;
 
         select.addEventListener("change", function () {
-            const selectedLanguage = select.value;
+            const language = select.value;
 
-            localStorage.setItem(STORAGE_KEY, selectedLanguage);
+            localStorage.setItem(STORAGE_KEY, language);
 
-            if (selectedLanguage === "en") {
-                const googleSelect =
-                    document.querySelector(".goog-te-combo");
-
-                if (googleSelect) {
-                    googleSelect.value = "en";
-                    googleSelect.dispatchEvent(new Event("change"));
-                } else {
-                    location.reload();
-                }
-                return;
+            if (language === "en") {
+                location.reload();
+            } else {
+                applyGoogleLanguage(language);
             }
-
-            applyGoogleLanguage(selectedLanguage);
         });
 
         label.appendChild(select);
@@ -101,21 +111,11 @@
         document.body.appendChild(box);
     }
 
-    // Apply selected language
-    function applyGoogleLanguage(language) {
-        const googleSelect = document.querySelector(".goog-te-combo");
-
-        if (googleSelect) {
-            googleSelect.value = language;
-            googleSelect.dispatchEvent(new Event("change"));
-        }
-    }
-
-    // Initialize Google Translate
     window.googleTranslateElementInit = function () {
         new google.translate.TranslateElement({
             pageLanguage: "en",
-            includedLanguages: "kn,hi,te,ta,ml,mr,bn,gu,pa,ur,es,fr,de,ar",
+            includedLanguages:
+                "kn,hi,te,ta,ml,mr,bn,gu,pa,ur,es,fr,de,ar",
             autoDisplay: false
         }, "google_translate_element");
 
@@ -123,31 +123,35 @@
             localStorage.getItem(STORAGE_KEY) || DEFAULT_LANGUAGE;
 
         if (savedLanguage !== "en") {
-            setTimeout(function () {
-                applyGoogleLanguage(savedLanguage);
-            }, 1000);
+            applyGoogleLanguage(savedLanguage);
         }
     };
 
-    // Load everything after page is ready
     function startLanguageSystem() {
         createLanguageSelector();
 
-        // Hidden Google Translate element
-        const hidden = document.createElement("div");
-        hidden.id = "google_translate_element";
-        hidden.style.display = "none";
-        document.body.appendChild(hidden);
+        if (!document.getElementById("google_translate_element")) {
+            const hidden = document.createElement("div");
+            hidden.id = "google_translate_element";
+            hidden.style.display = "none";
+            document.body.appendChild(hidden);
+        }
 
-        const script = document.createElement("script");
-        script.src =
-            "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit";
-        script.async = true;
-        document.head.appendChild(script);
+        if (!document.getElementById("google-translate-script")) {
+            const script = document.createElement("script");
+            script.id = "google-translate-script";
+            script.src =
+                "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit";
+            script.async = true;
+            document.head.appendChild(script);
+        }
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", startLanguageSystem);
+        document.addEventListener(
+            "DOMContentLoaded",
+            startLanguageSystem
+        );
     } else {
         startLanguageSystem();
     }
