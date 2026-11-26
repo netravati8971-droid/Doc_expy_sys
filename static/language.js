@@ -47,7 +47,9 @@
         }, 500);
     }
 
+
     function createLanguageSelector() {
+        if (window.location.pathname === "/dashboard") return;
         if (document.getElementById("docualert-language")) return;
 
         const box = document.createElement("div");
