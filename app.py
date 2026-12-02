@@ -29,6 +29,25 @@ from ocr import extract_text
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TIMEZONE = ZoneInfo("Asia/Kolkata")
 
+
+def _load_dotenv(path):
+    """Load simple KEY=VALUE pairs from .env when not already set."""
+    if not os.path.isfile(path):
+        return
+    with open(path, "r", encoding="utf-8") as env_file:
+        for raw_line in env_file:
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+
+
+_load_dotenv(os.path.join(BASE_DIR, ".env"))
+
 app = Flask(__name__)
 app.secret_key = os.environ.get(
     "SECRET_KEY",
@@ -279,7 +298,7 @@ def _get_email_config():
     brevo_key = os.environ.get("BREVO_API_KEY", "").strip()
     gmail_address = os.environ.get("GMAIL_ADDRESS", "").strip()
     gmail_password = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
-    brevo_sender = os.environ.get("BREVO_SENDER_EMAIL", gmail_address).strip()
+    brevo_sender = (os.environ.get("BREVO_SENDER_EMAIL") or gmail_address).strip()
     return {
         "resend_key": resend_key,
         "resend_from": resend_from,
