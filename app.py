@@ -31,6 +31,23 @@ app.secret_key = os.environ.get(
     "SECRET_KEY",
     "replace-this-with-a-long-random-secret-key"
 )
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+USE_POSTGRES = bool(DATABASE_URL)
+
+if USE_POSTGRES:
+    import psycopg
+    from psycopg.rows import dict_row
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+else:
+    psycopg = None
+    dict_row = None
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
 
 DB_PATH = os.environ.get(
     "DATABASE_PATH",
@@ -54,7 +71,56 @@ scheduler = None
 # DATABASE
 # =========================================================
 
+def _adapt_sql_for_postgres(sql):
+    """Translate SQLite '?' placeholders outside string literals to '%s'."""
+    out = []
+    in_quote = False
+    i = 0
+    while i < len(sql):
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < len(sql) and sql[i + 1] == "'":
+                out.append("'")
+                i += 1
+            else:
+                in_quote = not in_quote
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class _PostgresConnection:
+    """Thin wrapper giving psycopg connections a sqlite3-compatible API."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, sql, params=()):
+        return self._conn.execute(_adapt_sql_for_postgres(sql), params)
+
+    def commit(self):
+        return self._conn.commit()
+
+    def rollback(self):
+        return self._conn.rollback()
+
+    def close(self):
+        return self._conn.close()
+
+
 def get_db():
+    if USE_POSTGRES:
+        conn = psycopg.connect(
+            DATABASE_URL,
+            row_factory=dict_row,
+            connect_timeout=30,
+        )
+        return _PostgresConnection(conn)
+
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -64,11 +130,16 @@ def get_db():
 
 def init_db():
     """Create tables and safely add columns to older databases."""
+    id_col = (
+        "SERIAL PRIMARY KEY"
+        if USE_POSTGRES
+        else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    )
     conn = get_db()
     try:
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 first_name TEXT NOT NULL,
                 last_name TEXT NOT NULL DEFAULT '',
                 email TEXT UNIQUE NOT NULL,
@@ -77,9 +148,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS family_members (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 user_id INTEGER NOT NULL,
                 member_name TEXT NOT NULL,
                 relationship TEXT,
@@ -89,9 +160,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS documents (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 user_id INTEGER NOT NULL,
                 document_name TEXT NOT NULL,
                 category TEXT,
@@ -106,9 +177,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS renewal_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 document_id INTEGER NOT NULL,
                 user_id INTEGER NOT NULL,
                 document_name TEXT NOT NULL,
@@ -120,19 +191,20 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS sent_reminders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 document_id INTEGER NOT NULL,
                 days_before INTEGER NOT NULL,
                 sent_at TEXT,
                 UNIQUE(document_id, days_before)
             )
         """)
-                # Store password reset OTPs
-        conn.execute("""
+
+        # Store password reset OTPs
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS password_reset_otps (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 email TEXT UNIQUE NOT NULL,
                 otp_hash TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
@@ -142,17 +214,36 @@ def init_db():
         """)
 
         # Migrate databases created by earlier versions.
-        user_columns = {
-            row["name"]
-            for row in conn.execute("PRAGMA table_info(users)").fetchall()
-        }
+        if USE_POSTGRES:
+            user_columns = {
+                row["column_name"]
+                for row in conn.execute("""
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'users'
+                """).fetchall()
+            }
+            document_columns = {
+                row["column_name"]
+                for row in conn.execute("""
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'documents'
+                """).fetchall()
+            }
+        else:
+            user_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(users)").fetchall()
+            }
+            document_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(documents)").fetchall()
+            }
+
         if "phone" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN phone TEXT")
 
-        document_columns = {
-            row["name"]
-            for row in conn.execute("PRAGMA table_info(documents)").fetchall()
-        }
         migrations = {
             "email_reminder":
                 "ALTER TABLE documents ADD COLUMN email_reminder INTEGER DEFAULT 1",
@@ -166,7 +257,10 @@ def init_db():
                 conn.execute(sql)
 
         conn.commit()
-        print("DocuAlert database initialized:", DB_PATH)
+        if USE_POSTGRES:
+            print("DocuAlert PostgreSQL database initialized.")
+        else:
+            print("DocuAlert SQLite database initialized:", DB_PATH)
     finally:
         conn.close()
         # =========================================================
@@ -242,9 +336,25 @@ def allowed_file(filename):
 def login_required(view):
     @wraps(view)
     def wrapped_view(*args, **kwargs):
-        if "user_id" not in session:
+        user_id = session.get("user_id")
+        if not user_id:
             flash("Please log in to continue.", "warning")
             return redirect(url_for("login"))
+
+        conn = get_db()
+        try:
+            user = conn.execute(
+                "SELECT id FROM users WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if not user:
+            session.clear()
+            flash("Please log in to continue.", "warning")
+            return redirect(url_for("login"))
+
         return view(*args, **kwargs)
     return wrapped_view
 
@@ -335,8 +445,9 @@ def register():
             """, (first_name, last_name, email, password_hash, phone))
             conn.commit()
             flash("Registration successful. Please log in.", "success")
-            return redirect(url_for("login"))
-        except sqlite3.IntegrityError:
+            return redirect(url_for("login", email=email))
+        except DB_INTEGRITY_ERRORS:
+            conn.rollback()
             flash("This email address is already registered.", "danger")
         finally:
             conn.close()
@@ -554,9 +665,13 @@ def reset_password():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    prefill_email = request.args.get("email", "").strip().lower()
+
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
+        remember_me = bool(request.form.get("remember"))
+        prefill_email = email
 
         conn = get_db()
         try:
@@ -594,6 +709,7 @@ def login():
                     session.clear()
                     session["user_id"] = user["id"]
                     session["user_name"] = user["first_name"]
+                    session.permanent = remember_me
 
                     flash("Welcome to DocuAlert!", "success")
                     return redirect(url_for("dashboard"))
@@ -603,7 +719,7 @@ def login():
 
         flash("Invalid email or password.", "danger")
 
-    return render_template("login.html")
+    return render_template("login.html", prefill_email=prefill_email)
 
 @app.route("/logout")
 def logout():
@@ -842,12 +958,15 @@ def ocr_scanner():
             )
             file_path = os.path.join(UPLOAD_FOLDER, stored_name)
             file.save(file_path)
-
             extracted_text = extract_text(file_path)
+
             if not extracted_text or not extracted_text.strip():
                 raise ValueError(
                     "No readable text found. Please upload a clearer document."
                 )
+
+        
+            
 
             date_pattern = (
                 r"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\b"
@@ -1315,9 +1434,10 @@ DocuAlert Team
                     server.send_message(message)
 
                 conn.execute("""
-                    INSERT OR IGNORE INTO sent_reminders
+                    INSERT INTO sent_reminders
                         (document_id, days_before, sent_at)
                     VALUES (?, ?, ?)
+                    ON CONFLICT (document_id, days_before) DO NOTHING
                 """, (
                     doc["id"],
                     days_left,
@@ -1391,6 +1511,13 @@ def start_scheduler():
 # =========================================================
 
 init_db()
+
+if not USE_POSTGRES and os.environ.get("RENDER"):
+    app.logger.warning(
+        "Running on Render without DATABASE_URL; local SQLite data will be "
+        "lost on restart. Configure DATABASE_URL (PostgreSQL) for persistent "
+        "accounts."
+    )
 
 if os.environ.get("ENABLE_SCHEDULER") == "1":
     try:

@@ -1,4 +1,3 @@
-
 Flask
 APScheduler
 pytesseract
@@ -6,5 +5,4 @@ Pillow
 PyMuPDF
 reportlab
 gunicorn
-PyMuPDF
-Pillow
+psycopg[binary]>=3.2,<4

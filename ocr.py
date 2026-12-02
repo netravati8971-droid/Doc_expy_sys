@@ -17,10 +17,12 @@ if os.name == "nt":
 else:
     tesseract_path = shutil.which("tesseract")
 
-    if tesseract_path:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_path
-    else:
-        pytesseract.pytesseract.tesseract_cmd = "/usr/bin/tesseract"
+    if not tesseract_path:
+        raise RuntimeError(
+            "Tesseract OCR is not installed on the server."
+        )
+
+    pytesseract.pytesseract.tesseract_cmd = tesseract_path
 
 
 # -----------------------------------------
@@ -123,4 +125,4 @@ def extract_text(file_path):
         return "OCR Error: Unable to read the uploaded document."
 
     except Exception as error:
-        return f"OCR Error: {str(error)}"
+        return "OCR Error: {str(error)}"

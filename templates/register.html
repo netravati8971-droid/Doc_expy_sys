@@ -301,6 +301,16 @@ a:hover {
             Join DocuAlert and keep your documents organized.
         </p>
 
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category if category in ['success', 'danger', 'warning', 'info'] else 'warning' }} py-2 px-3 small" role="alert">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
         <form id="registerForm" action="/register" method="POST">
 
             <!-- FULL NAME -->
@@ -316,6 +326,7 @@ a:hover {
                        class="form-control"
                        name="name"
                        id="name"
+                       autocomplete="name"
                        placeholder="Enter your full name"
                        minlength="2"
                        maxlength="80"
@@ -336,6 +347,7 @@ a:hover {
                        class="form-control"
                        name="email"
                        id="email"
+                       autocomplete="email"
                        placeholder="Enter your email"
                        required>
             </div>
@@ -354,6 +366,7 @@ a:hover {
                        class="form-control"
                        name="phone"
                        id="phone"
+                       autocomplete="tel"
                        placeholder="Enter 10 digit phone number"
                        pattern="[0-9]{10}"
                        maxlength="10"
@@ -375,6 +388,7 @@ a:hover {
                        class="form-control"
                        name="password"
                        id="password"
+                       autocomplete="new-password"
                        placeholder="Create a strong password"
                        minlength="8"
                        required>
@@ -470,7 +484,7 @@ a:hover {
 
             Already have an account?
 
-            <a href="{{ url_for('home') }}">Sign In</a>
+            <a href="{{ url_for('login') }}">Sign In</a>
 
         </div>
 

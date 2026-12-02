@@ -225,13 +225,15 @@ input[type="password"] {
         <p class="subtitle" id="subtitle">
             Sign in to continue managing your documents.
         </p>
-        <form action="{{ url_for('login') }}" method="POST">
+        <form action="{{ url_for('login') }}" method="POST" id="loginForm">
 
     <div class="input-box">
         <label id="emailLabel">Email Address</label>
         <input type="email"
                id="email"
                name="email"
+               value="{{ prefill_email or '' }}"
+               autocomplete="email"
                placeholder="Enter your email"
                required>
     </div>
@@ -241,8 +243,20 @@ input[type="password"] {
         <input type="password"
                id="password"
                name="password"
+               autocomplete="current-password"
                placeholder="Enter your password"
                required>
+    </div>
+
+    <div class="options">
+        <label style="font-weight:normal; margin-bottom:0; cursor:pointer;">
+            <input type="checkbox" id="remember" name="remember" value="1" checked>
+            <span id="rememberText">Remember me</span>
+        </label>
+
+        <a href="{{ url_for('forgot_password') }}" id="forgot">
+            Forgot Password?
+        </a>
     </div>
 
     <button type="submit" class="sign-in" id="signIn">
@@ -250,18 +264,6 @@ input[type="password"] {
     </button>
 
 </form>
-
-
-        <div class="options">
-            <label style="font-weight:normal;">
-                <input type="checkbox" id="remember">
-                <span id="rememberText">Remember me</span>
-            </label>
-
-            <a href="{{ url_for('forgot_password') }}" id="forgot">
-                Forgot Password?
-            </a>
-        </div>
         <div class="or" id="orText">OR</div>
 
         <div class="create-account">
@@ -276,6 +278,31 @@ input[type="password"] {
     </div>
 </div>
 
+<script>
+(function () {
+    const SAVED_EMAIL_KEY = "docualert_saved_email";
+    const emailInput = document.getElementById("email");
+    const rememberBox = document.getElementById("remember");
+    const loginForm = document.getElementById("loginForm");
+
+    if (emailInput && !emailInput.value) {
+        const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY);
+        if (savedEmail) {
+            emailInput.value = savedEmail;
+        }
+    }
+
+    if (loginForm) {
+        loginForm.addEventListener("submit", function () {
+            if (rememberBox && rememberBox.checked && emailInput && emailInput.value.trim()) {
+                localStorage.setItem(SAVED_EMAIL_KEY, emailInput.value.trim().toLowerCase());
+            } else {
+                localStorage.removeItem(SAVED_EMAIL_KEY);
+            }
+        });
+    }
+})();
+</script>
 <script src="{{ url_for('static', filename='language.js') }}"></script>
 </body>
 </html>
