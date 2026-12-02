@@ -1,8 +1,11 @@
+import json
 import os
 import re
 import sqlite3
 import secrets
 import smtplib
+import urllib.error
+import urllib.request
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
@@ -263,26 +266,128 @@ def init_db():
             print("DocuAlert SQLite database initialized:", DB_PATH)
     finally:
         conn.close()
-        # =========================================================
-# PASSWORD RESET OTP EMAIL
+# =========================================================
+# EMAIL DELIVERY (HTTPS API + GMAIL SMTP FALLBACK)
 # =========================================================
 
+def _get_email_config():
+    resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+    resend_from = os.environ.get(
+        "RESEND_FROM",
+        "DocuAlert <onboarding@resend.dev>",
+    ).strip()
+    brevo_key = os.environ.get("BREVO_API_KEY", "").strip()
+    gmail_address = os.environ.get("GMAIL_ADDRESS", "").strip()
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+    brevo_sender = os.environ.get("BREVO_SENDER_EMAIL", gmail_address).strip()
+    return {
+        "resend_key": resend_key,
+        "resend_from": resend_from,
+        "brevo_key": brevo_key,
+        "brevo_sender": brevo_sender,
+        "gmail_address": gmail_address,
+        "gmail_password": gmail_password,
+    }
 
-def send_password_reset_otp(email, otp):
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
 
+def is_email_configured():
+    cfg = _get_email_config()
+    return bool(
+        cfg["resend_key"]
+        or (cfg["brevo_key"] and cfg["brevo_sender"])
+        or (cfg["gmail_address"] and cfg["gmail_password"])
+    )
+
+
+def _send_via_https_api(url, headers, payload):
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={**headers, "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        if 200 <= resp.status < 300:
+            return True
+    return False
+
+
+def send_email(to_email, subject, body):
+    """Send email via Resend/Brevo HTTPS API if configured, else Gmail SMTP."""
+    cfg = _get_email_config()
+
+    if cfg["resend_key"]:
+        try:
+            ok = _send_via_https_api(
+                "https://api.resend.com/emails",
+                {"Authorization": f"Bearer {cfg['resend_key']}"},
+                {
+                    "from": cfg["resend_from"],
+                    "to": [to_email],
+                    "subject": subject,
+                    "text": body,
+                },
+            )
+            if ok:
+                return True
+        except Exception:
+            app.logger.exception("Resend email delivery failed.")
+
+    if cfg["brevo_key"] and cfg["brevo_sender"]:
+        try:
+            ok = _send_via_https_api(
+                "https://api.brevo.com/v3/smtp/email",
+                {"api-key": cfg["brevo_key"]},
+                {
+                    "sender": {"name": "DocuAlert", "email": cfg["brevo_sender"]},
+                    "to": [{"email": to_email}],
+                    "subject": subject,
+                    "textContent": body,
+                },
+            )
+            if ok:
+                return True
+        except Exception:
+            app.logger.exception("Brevo email delivery failed.")
+
+    gmail_address = cfg["gmail_address"]
+    gmail_password = cfg["gmail_password"]
     if not gmail_address or not gmail_password:
-        app.logger.error("Gmail settings are missing.")
+        app.logger.error(
+            "Email delivery is not configured: set GMAIL_ADDRESS and "
+            "GMAIL_APP_PASSWORD (or RESEND_API_KEY / BREVO_API_KEY)."
+        )
         return False
 
     message = EmailMessage()
-    message["Subject"] = "DocuAlert - Password Reset OTP"
+    message["Subject"] = subject
     message["From"] = gmail_address
-    message["To"] = email
+    message["To"] = to_email
+    message.set_content(body)
 
-    message.set_content(f"""
-Hello,
+    # Try STARTTLS (587) first, then SSL (465) with short timeouts for gunicorn.
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=10) as server:
+            server.starttls()
+            server.login(gmail_address, gmail_password)
+            server.send_message(message)
+        return True
+    except Exception:
+        app.logger.exception("Gmail SMTP (587) failed; trying SSL (465).")
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
+            server.login(gmail_address, gmail_password)
+            server.send_message(message)
+        return True
+    except Exception:
+        app.logger.exception("Gmail SMTP_SSL (465) failed.")
+        return False
+
+
+def send_password_reset_otp(email, otp):
+    body = f"""Hello,
 
 Your DocuAlert password reset OTP is: {otp}
 
@@ -292,22 +397,8 @@ If you did not request this, please ignore this email.
 
 Regards,
 DocuAlert Team
-""")
-
-    try:
-        with smtplib.SMTP_SSL(
-            "smtp.gmail.com",
-            465,
-            timeout=30
-        ) as server:
-            server.login(gmail_address, gmail_password)
-            server.send_message(message)
-
-        return True
-
-    except Exception:
-        app.logger.exception("Password reset OTP email failed.")
-        return False
+"""
+    return send_email(email, "DocuAlert - Password Reset OTP", body)
 
 
 # =========================================================
@@ -459,12 +550,24 @@ def register():
 
 @app.route("/forgot_password", methods=["GET", "POST"])
 def forgot_password():
+    email = ""
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
 
         if not email:
             flash("Please enter your registered email.", "warning")
-            return render_template("forgot_password.html")
+            return render_template("forgot_password.html", email=email)
+
+        if not is_email_configured():
+            app.logger.error(
+                "Password reset requested for %s, but no email provider is configured.",
+                email,
+            )
+            flash(
+                "Email service is not configured on the server. Please contact the administrator.",
+                "danger",
+            )
+            return render_template("forgot_password.html", email=email)
 
         conn = get_db()
         try:
@@ -475,7 +578,7 @@ def forgot_password():
 
             if not user:
                 flash("If this email is registered, an OTP will be sent.", "info")
-                return render_template("forgot_password.html")
+                return render_template("forgot_password.html", email=email)
 
             now = datetime.now(TIMEZONE)
             existing = conn.execute(
@@ -492,7 +595,7 @@ def forgot_password():
 
                     if now - last_sent < timedelta(seconds=60):
                         flash("Please wait 60 seconds before requesting another OTP.", "warning")
-                        return render_template("forgot_password.html")
+                        return render_template("forgot_password.html", email=email)
                 except ValueError:
                     pass
 
@@ -529,9 +632,9 @@ def forgot_password():
         finally:
             conn.close()
 
-        flash("Unable to send OTP. Please try again later.", "danger")
+        flash("Unable to send OTP email. Please check email server settings or try again later.", "danger")
 
-    return render_template("forgot_password.html")
+    return render_template("forgot_password.html", email=email)
 
 # =========================================================
 # VERIFY OTP
@@ -566,6 +669,8 @@ def verify_otp():
                 return redirect(url_for("forgot_password"))
 
             expiry = datetime.fromisoformat(record["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=TIMEZONE)
 
             if datetime.now(TIMEZONE) > expiry:
                 conn.execute(
@@ -1356,11 +1461,8 @@ def reports():
 # =========================================================
 
 def send_expiry_reminders():
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-
-    if not gmail_address or not gmail_password:
-        app.logger.warning("Gmail settings missing. Reminders skipped.")
+    if not is_email_configured():
+        app.logger.warning("Email settings missing. Reminders skipped.")
         return
 
     conn = get_db()
@@ -1404,14 +1506,8 @@ def send_expiry_reminders():
             if already_sent:
                 continue
 
-            message = EmailMessage()
-            message["Subject"] = (
-                f"DocuAlert: {doc['document_name']} expiry reminder"
-            )
-            message["From"] = gmail_address
-            message["To"] = doc["email"]
-            message.set_content(
-                f"""Hello {doc['first_name']},
+            subject = f"DocuAlert: {doc['document_name']} expiry reminder"
+            body = f"""Hello {doc['first_name']},
 
 This is an expiry reminder from DocuAlert.
 
@@ -1423,16 +1519,8 @@ Please take the necessary steps for renewal.
 Regards,
 DocuAlert Team
 """
-            )
 
-            try:
-                with smtplib.SMTP(
-                    "smtp.gmail.com", 587, timeout=30
-                ) as server:
-                    server.starttls()
-                    server.login(gmail_address, gmail_password)
-                    server.send_message(message)
-
+            if send_email(doc["email"], subject, body):
                 conn.execute("""
                     INSERT INTO sent_reminders
                         (document_id, days_before, sent_at)
@@ -1447,8 +1535,8 @@ DocuAlert Team
                 app.logger.info(
                     "Reminder sent for document %s", doc["document_name"]
                 )
-            except Exception:
-                app.logger.exception(
+            else:
+                app.logger.error(
                     "Email sending failed for document %s",
                     doc["document_name"]
                 )
