@@ -258,6 +258,22 @@ body {
 <i class="bi bi-bell"></i> Notifications
 </a>
 
+<div class="nav-title">SUPPORT</div>
+
+<a href="{{ url_for('help_support') }}">
+<i class="bi bi-question-circle"></i> Help &amp; Support
+</a>
+
+<a href="{{ url_for('feedback') }}">
+<i class="bi bi-star"></i> Feedback
+</a>
+
+{% if is_current_user_admin() %}
+<a href="{{ url_for('admin_feedback') }}">
+<i class="bi bi-shield-lock"></i> Admin Feedback
+</a>
+{% endif %}
+
 <div class="nav-title">ACCOUNT</div>
 
 <a href="#">
@@ -301,6 +317,7 @@ Store and manage your important documents securely.
 action="{{ url_for('add_document') }}"
 method="POST"
 enctype="multipart/form-data">
+<input type="hidden" id="addDocCsrfToken" name="csrf_token" value="{{ csrf_token() }}">
 
 <!-- BASIC DETAILS -->
 
@@ -397,19 +414,20 @@ accept=".pdf,.jpg,.jpeg,.png"
 required>
 
 <p class="small text-secondary mt-2"
-id="fileName">Maximum file size: 5 MB</p>
+id="fileName">Maximum file size: 10 MB</p>
 
 </div>
 
 <div class="mt-3">
 <button type="button" class="ocr-btn"
+id="ocrButton"
 onclick="startOCR()">
 <i class="bi bi-robot"></i>
 Extract Details Using OCR
 </button>
 
 <p class="small text-secondary mt-2" id="ocrStatus">
-OCR will be connected to the Python backend.
+Upload a PDF or image and click above to auto-extract the expiry date.
 </p>
 </div>
 
@@ -592,11 +610,11 @@ document.getElementById("documentFile")
         document.getElementById("fileName").innerText =
         "Selected: " + file.name;
 
-        if (file.size > 5 * 1024 * 1024) {
-            alert("File size must be below 5 MB.");
+        if (file.size > 10 * 1024 * 1024) {
+            alert("File size must be below 10 MB.");
             this.value = "";
             document.getElementById("fileName").innerText =
-            "Maximum file size: 5 MB";
+            "Maximum file size: 10 MB";
         }
 
     }
@@ -605,17 +623,56 @@ document.getElementById("documentFile")
 
 // OCR BUTTON
 
-function startOCR() {
+async function startOCR() {
 
     let file = document.getElementById("documentFile").files[0];
+    let statusEl = document.getElementById("ocrStatus");
+    let ocrBtn = document.getElementById("ocrButton");
+    let csrfToken = document.getElementById("addDocCsrfToken").value;
 
     if (!file) {
         alert("Please upload a document first.");
         return;
     }
 
-    document.getElementById("ocrStatus").innerText =
-    "OCR backend connection is required for date extraction.";
+    statusEl.className = "small text-secondary mt-2";
+    statusEl.innerText = "Scanning document with OCR, please wait...";
+    if (ocrBtn) ocrBtn.disabled = true;
+
+    try {
+        let formData = new FormData();
+        formData.append("file", file);
+        formData.append("csrf_token", csrfToken);
+
+        let response = await fetch("{{ url_for('api_ocr_extract') }}", {
+            method: "POST",
+            body: formData
+        });
+        let data = await response.json();
+
+        if (!response.ok || !data.ok) {
+            statusEl.className = "small text-danger mt-2";
+            statusEl.innerText = data.error || "Unable to extract text from document.";
+            return;
+        }
+
+        if (data.expiry_date) {
+            document.getElementById("expiryDate").value = data.expiry_date;
+            statusEl.className = "small text-success fw-semibold mt-2";
+            statusEl.innerText = "Expiry date extracted: " + data.expiry_date +
+                (data.detected_dates && data.detected_dates.length > 1
+                    ? " (All detected dates: " + data.detected_dates.join(", ") + ")"
+                    : "");
+        } else {
+            statusEl.className = "small text-warning fw-semibold mt-2";
+            statusEl.innerText = "Text extracted, but no expiry date pattern was found. Please select the expiry date manually.";
+        }
+    } catch (err) {
+        statusEl.className = "small text-danger mt-2";
+        statusEl.innerText = "OCR request failed. Please try again.";
+    } finally {
+        if (ocrBtn) ocrBtn.disabled = false;
+    }
 
 }
 

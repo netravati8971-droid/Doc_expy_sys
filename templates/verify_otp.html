@@ -71,9 +71,50 @@ button {
 .back {
     display: block;
     text-align: center;
-    margin-top: 20px;
+    margin-top: 18px;
     color: #e86500;
     text-decoration: none;
+}
+
+.flash-msg {
+    padding: 12px 14px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    text-align: center;
+}
+
+.flash-danger {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.flash-warning {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.flash-info {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+.flash-success {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.resend-btn {
+    margin-top: 14px;
+    background: #fff7ef;
+    color: #e86500;
+    border: 1px solid #f07818;
+    font-weight: bold;
+}
+
+.resend-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 </style>
 </head>
@@ -83,12 +124,16 @@ button {
 
     <h1>🔐 Verify OTP</h1>
 
-    <p>Enter the 6-digit OTP sent to your registered email address.</p>
+    <p>Enter the 6-digit OTP sent to <strong>{{ email }}</strong>. It expires in 5 minutes.</p>
 
-    {% with messages = get_flashed_messages() %}
-        {% for message in messages %}
-            <p style="color:#d35400;">{{ message }}</p>
-        {% endfor %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-msg flash-{{ category if category in ['success', 'danger', 'warning', 'info'] else 'warning' }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
     {% endwith %}
 
     <form method="POST" action="{{ url_for('verify_otp') }}">
@@ -112,10 +157,40 @@ button {
 
     </form>
 
+    <form method="POST" action="{{ url_for('resend_otp') }}" id="resendForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="email" value="{{ email }}">
+        <button type="submit" class="resend-btn" id="resendBtn">
+            Resend OTP
+        </button>
+    </form>
+
     <a class="back" href="{{ url_for('forgot_password') }}">
-        ← Request a new OTP
+        ← Use another email
     </a>
 
 </div>
+
+<script>
+(function () {
+    const resendBtn = document.getElementById("resendBtn");
+    let remaining = Number("{{ cooldown_remaining|default(0) }}") || 0;
+
+    function updateButton() {
+        if (!resendBtn) return;
+        if (remaining > 0) {
+            resendBtn.disabled = true;
+            resendBtn.textContent = "Resend OTP in " + remaining + "s";
+            remaining -= 1;
+            setTimeout(updateButton, 1000);
+        } else {
+            resendBtn.disabled = false;
+            resendBtn.textContent = "Resend OTP";
+        }
+    }
+
+    updateButton();
+})();
+</script>
 </body>
 </html>

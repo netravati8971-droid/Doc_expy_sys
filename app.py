@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -5,6 +7,7 @@ import sqlite3
 import secrets
 import smtplib
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
@@ -14,7 +17,7 @@ from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from flask import (
     Flask, render_template, request, redirect, url_for,
-    session, flash, send_from_directory
+    session, flash, send_from_directory, abort, jsonify
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -57,7 +60,11 @@ app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+DATABASE_URL = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("SUPABASE_DB_URL")
+    or ""
+).strip()
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 USE_POSTGRES = bool(DATABASE_URL)
@@ -136,11 +143,14 @@ class _PostgresConnection:
 
 def get_db():
     if USE_POSTGRES:
-        conn = psycopg.connect(
-            DATABASE_URL,
-            row_factory=dict_row,
-            connect_timeout=30,
-        )
+        connect_kwargs = {
+            "row_factory": dict_row,
+            "connect_timeout": 30,
+        }
+        is_local_pg = "localhost" in DATABASE_URL or "127.0.0.1" in DATABASE_URL
+        if "sslmode=" not in DATABASE_URL and not is_local_pg:
+            connect_kwargs["sslmode"] = "require"
+        conn = psycopg.connect(DATABASE_URL, **connect_kwargs)
         return _PostgresConnection(conn)
 
     conn = sqlite3.connect(DB_PATH, timeout=30)
@@ -235,6 +245,35 @@ def init_db():
             )
         """)
 
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS feedback (
+                id {id_col},
+                user_id INTEGER NOT NULL,
+                rating INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                message TEXT NOT NULL,
+                suggestions TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Pending',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS support_messages (
+                id {id_col},
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
         # Migrate databases created by earlier versions.
         if USE_POSTGRES:
             user_columns = {
@@ -265,6 +304,10 @@ def init_db():
 
         if "phone" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN phone TEXT")
+        if "is_admin" not in user_columns:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"
+            )
 
         migrations = {
             "email_reminder":
@@ -385,23 +428,31 @@ def send_email(to_email, subject, body):
     message["To"] = to_email
     message.set_content(body)
 
-    # Try STARTTLS (587) first, then SSL (465) with short timeouts for gunicorn.
+    # Use Gmail SMTP over SSL (port 465) first, with STARTTLS (587) fallback.
     try:
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=10) as server:
-            server.starttls()
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
             server.login(gmail_address, gmail_password)
             server.send_message(message)
         return True
+    except smtplib.SMTPAuthenticationError:
+        app.logger.exception(
+            "Gmail SMTP authentication failed. Ensure GMAIL_ADDRESS and a "
+            "16-character Gmail App Password (GMAIL_APP_PASSWORD) are valid."
+        )
+        return False
     except Exception:
-        app.logger.exception("Gmail SMTP (587) failed; trying SSL (465).")
+        app.logger.exception("Gmail SMTP_SSL (465) failed; trying STARTTLS (587).")
 
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
             server.login(gmail_address, gmail_password)
             server.send_message(message)
         return True
     except Exception:
-        app.logger.exception("Gmail SMTP_SSL (465) failed.")
+        app.logger.exception("Gmail SMTP (587) failed.")
         return False
 
 
@@ -441,6 +492,78 @@ def allowed_file(filename):
         and "." in filename
         and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
     )
+
+
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+FEEDBACK_CATEGORIES = (
+    "UI/Design",
+    "Document Management",
+    "OCR Scanner",
+    "Reminder System",
+    "Performance",
+    "Other",
+)
+
+
+def _get_admin_emails():
+    return {
+        item.strip().lower()
+        for item in os.environ.get("ADMIN_EMAILS", "").split(",")
+        if item.strip()
+    }
+
+
+def get_csrf_token():
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+app.jinja_env.globals["csrf_token"] = get_csrf_token
+
+
+def validate_csrf():
+    session_token = session.get("_csrf_token")
+    submitted_token = request.form.get("csrf_token", "")
+    return bool(
+        session_token
+        and submitted_token
+        and secrets.compare_digest(session_token, submitted_token)
+    )
+
+
+def is_current_user_admin():
+    user_id = session.get("user_id")
+    if not user_id:
+        return False
+    conn = get_db()
+    try:
+        user = conn.execute(
+            "SELECT email, is_admin FROM users WHERE id = ?",
+            (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if not user:
+        return False
+    return bool(user["is_admin"]) or (
+        (user["email"] or "").strip().lower() in _get_admin_emails()
+    )
+
+
+app.jinja_env.globals["is_current_user_admin"] = is_current_user_admin
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if not is_current_user_admin():
+            abort(403)
+        return view(*args, **kwargs)
+    return wrapped_view
 
 
 def login_required(view):
@@ -516,6 +639,141 @@ def home():
 # REGISTER
 # =========================================================
 
+OTP_COOLDOWN_SECONDS = 60
+OTP_EXPIRY_MINUTES = 5
+OTP_MAX_ATTEMPTS = 5
+
+
+def _get_otp_cooldown_remaining(conn, email):
+    existing = conn.execute(
+        "SELECT created_at FROM password_reset_otps WHERE LOWER(TRIM(email)) = ?",
+        (email,)
+    ).fetchone()
+    if not existing or not existing["created_at"]:
+        return 0
+    try:
+        last_sent = datetime.fromisoformat(existing["created_at"])
+        if last_sent.tzinfo is None:
+            last_sent = last_sent.replace(tzinfo=TIMEZONE)
+        elapsed = (datetime.now(TIMEZONE) - last_sent).total_seconds()
+        if elapsed < OTP_COOLDOWN_SECONDS:
+            return max(1, int(OTP_COOLDOWN_SECONDS - elapsed))
+    except ValueError:
+        return 0
+    return 0
+
+
+def _issue_and_send_otp(email):
+    """Generate, hash, store (5-min expiry), and email a 6-digit OTP."""
+    if not is_email_configured():
+        app.logger.error(
+            "Password reset requested for %s, but Gmail/email credentials are not configured.",
+            email,
+        )
+        return (
+            "not_configured",
+            "Email service is not configured on the server. Set GMAIL_ADDRESS and GMAIL_APP_PASSWORD.",
+            "danger",
+        )
+
+    conn = get_db()
+    try:
+        user = conn.execute(
+            "SELECT id, email FROM users WHERE LOWER(TRIM(email)) = ?",
+            (email,)
+        ).fetchone()
+
+        if not user:
+            return (
+                "not_found",
+                "If this email is registered, an OTP will be sent.",
+                "info",
+            )
+
+        remaining = _get_otp_cooldown_remaining(conn, email)
+        if remaining > 0:
+            return (
+                "cooldown",
+                f"Please wait {remaining} second(s) before requesting another OTP.",
+                "warning",
+            )
+
+        now = datetime.now(TIMEZONE)
+        otp = f"{secrets.randbelow(1000000):06d}"
+        otp_hash = generate_password_hash(otp)
+        expires_at = (now + timedelta(minutes=OTP_EXPIRY_MINUTES)).isoformat()
+
+        conn.execute("""
+            INSERT INTO password_reset_otps
+                (email, otp_hash, expires_at, attempts, created_at)
+            VALUES (?, ?, ?, 0, ?)
+            ON CONFLICT(email) DO UPDATE SET
+                otp_hash = excluded.otp_hash,
+                expires_at = excluded.expires_at,
+                attempts = 0,
+                created_at = excluded.created_at
+        """, (email, otp_hash, expires_at, now.isoformat()))
+        conn.commit()
+    finally:
+        conn.close()
+
+    if send_password_reset_otp(email, otp):
+        return (
+            "sent",
+            "OTP sent to your registered email address. It is valid for 5 minutes.",
+            "success",
+        )
+
+    conn = get_db()
+    try:
+        conn.execute(
+            "DELETE FROM password_reset_otps WHERE LOWER(TRIM(email)) = ?",
+            (email,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return (
+        "send_failed",
+        "Unable to send OTP email. Please check Gmail SMTP settings or try again later.",
+        "danger",
+    )
+
+
+def _verify_and_upgrade_password(conn, user, password):
+    """Verify hashed or legacy passwords and upgrade legacy formats in place."""
+    stored_password = user["password"] or ""
+    password_valid = False
+
+    try:
+        password_valid = check_password_hash(stored_password, password)
+    except (ValueError, TypeError):
+        password_valid = False
+
+    if not password_valid and len(stored_password) == 64:
+        try:
+            int(stored_password, 16)
+            sha256_hex = hashlib.sha256(password.encode("utf-8")).hexdigest()
+            if hmac.compare_digest(stored_password.lower(), sha256_hex):
+                password_valid = True
+        except ValueError:
+            password_valid = False
+
+    if not password_valid and stored_password and hmac.compare_digest(stored_password, password):
+        password_valid = True
+
+    if password_valid and not stored_password.startswith(("scrypt:", "pbkdf2:")):
+        new_hash = generate_password_hash(password)
+        conn.execute(
+            "UPDATE users SET password = ? WHERE id = ?",
+            (new_hash, user["id"])
+        )
+        conn.commit()
+
+    return password_valid
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
@@ -548,6 +806,14 @@ def register():
 
         conn = get_db()
         try:
+            existing_user = conn.execute(
+                "SELECT id FROM users WHERE LOWER(TRIM(email)) = ?",
+                (email,)
+            ).fetchone()
+            if existing_user:
+                flash("This email address is already registered. Please log in.", "danger")
+                return render_template("register.html")
+
             conn.execute("""
                 INSERT INTO users
                     (first_name, last_name, email, password, phone)
@@ -577,83 +843,28 @@ def forgot_password():
             flash("Please enter your registered email.", "warning")
             return render_template("forgot_password.html", email=email)
 
-        if not is_email_configured():
-            app.logger.error(
-                "Password reset requested for %s, but no email provider is configured.",
-                email,
-            )
-            flash(
-                "Email service is not configured on the server. Please contact the administrator.",
-                "danger",
-            )
-            return render_template("forgot_password.html", email=email)
-
-        conn = get_db()
-        try:
-            user = conn.execute(
-                "SELECT id FROM users WHERE email = ?",
-                (email,)
-            ).fetchone()
-
-            if not user:
-                flash("If this email is registered, an OTP will be sent.", "info")
-                return render_template("forgot_password.html", email=email)
-
-            now = datetime.now(TIMEZONE)
-            existing = conn.execute(
-                "SELECT created_at FROM password_reset_otps WHERE email = ?",
-                (email,)
-            ).fetchone()
-
-            # Limit repeated OTP requests
-            if existing and existing["created_at"]:
-                try:
-                    last_sent = datetime.fromisoformat(existing["created_at"])
-                    if last_sent.tzinfo is None:
-                        last_sent = last_sent.replace(tzinfo=TIMEZONE)
-
-                    if now - last_sent < timedelta(seconds=60):
-                        flash("Please wait 60 seconds before requesting another OTP.", "warning")
-                        return render_template("forgot_password.html", email=email)
-                except ValueError:
-                    pass
-
-            otp = f"{secrets.randbelow(1000000):06d}"
-            otp_hash = generate_password_hash(otp)
-            expires_at = (now + timedelta(minutes=5)).isoformat()
-
-            conn.execute("""
-                INSERT INTO password_reset_otps
-                    (email, otp_hash, expires_at, attempts, created_at)
-                VALUES (?, ?, ?, 0, ?)
-                ON CONFLICT(email) DO UPDATE SET
-                    otp_hash = excluded.otp_hash,
-                    expires_at = excluded.expires_at,
-                    attempts = 0,
-                    created_at = excluded.created_at
-            """, (email, otp_hash, expires_at, now.isoformat()))
-            conn.commit()
-
-        finally:
-            conn.close()
-
-        if send_password_reset_otp(email, otp):
-            flash("OTP sent to your registered email address.", "success")
+        status, message, category = _issue_and_send_otp(email)
+        flash(message, category)
+        if status == "sent":
             return redirect(url_for("verify_otp", email=email))
 
-        conn = get_db()
-        try:
-            conn.execute(
-                "DELETE FROM password_reset_otps WHERE email = ?",
-                (email,)
-            )
-            conn.commit()
-        finally:
-            conn.close()
-
-        flash("Unable to send OTP email. Please check email server settings or try again later.", "danger")
-
     return render_template("forgot_password.html", email=email)
+
+
+@app.route("/resend_otp", methods=["POST"])
+def resend_otp():
+    if not validate_csrf():
+        abort(403)
+
+    email = request.form.get("email", "").strip().lower()
+    if not email:
+        flash("Please enter your registered email.", "warning")
+        return redirect(url_for("forgot_password"))
+
+    _, message, category = _issue_and_send_otp(email)
+    flash(message, category)
+    return redirect(url_for("verify_otp", email=email))
+
 
 # =========================================================
 # VERIFY OTP
@@ -671,20 +882,20 @@ def verify_otp():
         try:
             record = conn.execute("""
                 SELECT * FROM password_reset_otps
-                WHERE email = ?
+                WHERE LOWER(TRIM(email)) = ?
             """, (email,)).fetchone()
 
             if not record:
                 flash("OTP not found. Please request a new OTP.", "warning")
                 return redirect(url_for("forgot_password"))
 
-            if record["attempts"] >= 5:
+            if record["attempts"] >= OTP_MAX_ATTEMPTS:
                 conn.execute(
-                    "DELETE FROM password_reset_otps WHERE email = ?",
+                    "DELETE FROM password_reset_otps WHERE LOWER(TRIM(email)) = ?",
                     (email,)
                 )
                 conn.commit()
-                flash("Too many attempts. Please request a new OTP.", "danger")
+                flash("Too many incorrect attempts. Please request a new OTP.", "danger")
                 return redirect(url_for("forgot_password"))
 
             expiry = datetime.fromisoformat(record["expires_at"])
@@ -693,7 +904,7 @@ def verify_otp():
 
             if datetime.now(TIMEZONE) > expiry:
                 conn.execute(
-                    "DELETE FROM password_reset_otps WHERE email = ?",
+                    "DELETE FROM password_reset_otps WHERE LOWER(TRIM(email)) = ?",
                     (email,)
                 )
                 conn.commit()
@@ -701,14 +912,33 @@ def verify_otp():
                 return redirect(url_for("forgot_password"))
 
             if not check_password_hash(record["otp_hash"], otp):
+                new_attempts = (record["attempts"] or 0) + 1
+                if new_attempts >= OTP_MAX_ATTEMPTS:
+                    conn.execute(
+                        "DELETE FROM password_reset_otps WHERE LOWER(TRIM(email)) = ?",
+                        (email,)
+                    )
+                    conn.commit()
+                    flash("Too many incorrect OTP attempts. Please request a new OTP.", "danger")
+                    return redirect(url_for("forgot_password"))
+
                 conn.execute("""
                     UPDATE password_reset_otps
-                    SET attempts = attempts + 1
-                    WHERE email = ?
-                """, (email,))
+                    SET attempts = ?
+                    WHERE LOWER(TRIM(email)) = ?
+                """, (new_attempts, email))
                 conn.commit()
-                flash("Incorrect OTP. Please try again.", "danger")
-                return render_template("verify_otp.html", email=email)
+                remaining_attempts = OTP_MAX_ATTEMPTS - new_attempts
+                flash(
+                    f"Incorrect OTP. {remaining_attempts} attempt(s) remaining.",
+                    "danger",
+                )
+                cooldown_remaining = _get_otp_cooldown_remaining(conn, email)
+                return render_template(
+                    "verify_otp.html",
+                    email=email,
+                    cooldown_remaining=cooldown_remaining,
+                )
 
             session["password_reset_email"] = email
             return redirect(url_for("reset_password"))
@@ -719,7 +949,17 @@ def verify_otp():
     if not email:
         return redirect(url_for("forgot_password"))
 
-    return render_template("verify_otp.html", email=email)
+    conn = get_db()
+    try:
+        cooldown_remaining = _get_otp_cooldown_remaining(conn, email)
+    finally:
+        conn.close()
+
+    return render_template(
+        "verify_otp.html",
+        email=email,
+        cooldown_remaining=cooldown_remaining,
+    )
 
 
 # =========================================================
@@ -749,7 +989,7 @@ def reset_password():
         conn = get_db()
         try:
             user = conn.execute(
-                "SELECT id FROM users WHERE email = ?",
+                "SELECT id FROM users WHERE LOWER(TRIM(email)) = ?",
                 (email,)
             ).fetchone()
 
@@ -761,11 +1001,11 @@ def reset_password():
             conn.execute("""
                 UPDATE users
                 SET password = ?
-                WHERE email = ?
-            """, (generate_password_hash(password), email))
+                WHERE id = ?
+            """, (generate_password_hash(password), user["id"]))
 
             conn.execute(
-                "DELETE FROM password_reset_otps WHERE email = ?",
+                "DELETE FROM password_reset_otps WHERE LOWER(TRIM(email)) = ?",
                 (email,)
             )
 
@@ -776,7 +1016,7 @@ def reset_password():
 
         session.pop("password_reset_email", None)
         flash("Password changed successfully. Please log in.", "success")
-        return redirect(url_for("login"))
+        return redirect(url_for("login", email=email))
 
     return render_template("reset_password.html")
 
@@ -797,51 +1037,32 @@ def login():
         remember_me = bool(request.form.get("remember"))
         prefill_email = email
 
+        if not email or not password:
+            flash("Please enter both email and password.", "warning")
+            return render_template("login.html", prefill_email=prefill_email)
+
         conn = get_db()
         try:
             user = conn.execute(
-                "SELECT * FROM users WHERE email = ?",
+                "SELECT * FROM users WHERE LOWER(TRIM(email)) = ? ORDER BY id ASC LIMIT 1",
                 (email,)
             ).fetchone()
 
+            if user and _verify_and_upgrade_password(conn, user, password):
+                session.clear()
+                session["user_id"] = user["id"]
+                session["user_name"] = user["first_name"]
+                session.permanent = remember_me
+
+                flash("Welcome to DocuAlert!", "success")
+                return redirect(url_for("dashboard"))
+
             if user:
-                stored_password = user["password"]
-                password_valid = False
-
-                # Check the current hashed password
-                try:
-                    password_valid = check_password_hash(
-                        stored_password, password
-                    )
-                except (ValueError, TypeError):
-                    password_valid = False
-
-                # Support older accounts that stored plain passwords
-                if not password_valid and stored_password == password:
-                    password_valid = True
-
-                    # Upgrade old password to a secure hash
-                    new_hash = generate_password_hash(password)
-
-                    conn.execute(
-                        "UPDATE users SET password = ? WHERE id = ?",
-                        (new_hash, user["id"])
-                    )
-                    conn.commit()
-
-                if password_valid:
-                    session.clear()
-                    session["user_id"] = user["id"]
-                    session["user_name"] = user["first_name"]
-                    session.permanent = remember_me
-
-                    flash("Welcome to DocuAlert!", "success")
-                    return redirect(url_for("dashboard"))
-
+                flash("Invalid password. Please try again or use Forgot Password.", "danger")
+            else:
+                flash("No account found with this email address.", "danger")
         finally:
             conn.close()
-
-        flash("Invalid email or password.", "danger")
 
     return render_template("login.html", prefill_email=prefill_email)
 
@@ -998,8 +1219,171 @@ def add_document():
 
 
 # =========================================================
+# TRANSLATOR API (NO GOOGLE TRANSLATE)
+# =========================================================
+
+SUPPORTED_TRANSLATION_LANGS = {
+    "en", "kn", "hi", "te", "ta", "ml", "mr", "bn",
+    "gu", "pa", "ur", "es", "fr", "de", "ar",
+}
+_TRANSLATION_CACHE = {}
+
+
+def _translate_single_text(text, target_lang):
+    cache_key = (target_lang, text)
+    if cache_key in _TRANSLATION_CACHE:
+        return _TRANSLATION_CACHE[cache_key]
+
+    query = urllib.parse.urlencode({
+        "q": text[:500],
+        "langpair": f"en|{target_lang}",
+    })
+    url = f"https://api.mymemory.translated.net/get?{query}"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "DocuAlert/1.0"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            translated = (
+                (payload.get("responseData") or {}).get("translatedText") or ""
+            ).strip()
+            if translated and "MYMEMORY WARNING" not in translated.upper():
+                if len(_TRANSLATION_CACHE) < 2000:
+                    _TRANSLATION_CACHE[cache_key] = translated
+                return translated
+    except Exception:
+        pass
+    return text
+
+
+@app.route("/api/translate", methods=["POST"])
+def api_translate():
+    data = request.get_json(silent=True) or {}
+    target = str(data.get("target", "en")).strip().lower()
+    texts = data.get("texts")
+
+    if target not in SUPPORTED_TRANSLATION_LANGS or not isinstance(texts, list):
+        return jsonify({"ok": False, "translations": {}}), 400
+
+    if target == "en":
+        return jsonify({"ok": True, "translations": {}})
+
+    translations = {}
+    for raw in texts[:25]:
+        if not isinstance(raw, str):
+            continue
+        cleaned = raw.strip()
+        if not cleaned or len(cleaned) > 400:
+            continue
+        translations[cleaned] = _translate_single_text(cleaned, target)
+
+    return jsonify({"ok": True, "translations": translations})
+
+
+# =========================================================
 # OCR SCANNER
 # =========================================================
+
+def _parse_single_date(raw_date):
+    formats = ("%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d")
+    for fmt in formats:
+        try:
+            return datetime.strptime(raw_date, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return ""
+
+
+def _extract_dates_from_text(extracted_text):
+    """Extract date strings and pick the best expiry date ISO string."""
+    date_pattern = r"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\b"
+    detected_dates = re.findall(date_pattern, extracted_text)
+    detected_expiry_date = ""
+
+    expiry_keywords = (
+        "expiry", "expires", "exp date", "exp:", "valid thru",
+        "valid till", "valid until", "valid upto", "valid up to",
+        "validity", "due date", "date of expiry",
+    )
+    for line in extracted_text.splitlines():
+        lowered = line.lower()
+        if any(keyword in lowered for keyword in expiry_keywords):
+            for raw_date in re.findall(date_pattern, line):
+                parsed = _parse_single_date(raw_date)
+                if parsed:
+                    detected_expiry_date = parsed
+                    break
+        if detected_expiry_date:
+            break
+
+    if not detected_expiry_date:
+        parsed_dates = [
+            parsed for raw_date in detected_dates
+            if (parsed := _parse_single_date(raw_date))
+        ]
+        if parsed_dates:
+            detected_expiry_date = max(parsed_dates)
+
+    return detected_dates, detected_expiry_date
+
+
+def _is_ocr_error_text(text):
+    if not text or not text.strip():
+        return True
+    lowered = text.strip().lower()
+    return lowered.startswith((
+        "ocr error:",
+        "error:",
+        "no text found",
+        "unsupported file format",
+    ))
+
+
+@app.route("/api/ocr_extract", methods=["POST"])
+@login_required
+def api_ocr_extract():
+    if not validate_csrf():
+        return jsonify({"ok": False, "error": "Invalid security token. Please refresh the page."}), 403
+
+    file = request.files.get("file")
+    if not file or not file.filename:
+        return jsonify({"ok": False, "error": "Please select a document first."}), 400
+
+    if not allowed_file(file.filename):
+        return jsonify({"ok": False, "error": "Only PDF, PNG, JPG and JPEG files are allowed."}), 400
+
+    file_path = None
+    try:
+        temp_name = make_stored_filename(
+            session["user_id"], file.filename, prefix=f"tmp_ocr_{session['user_id']}_"
+        )
+        file_path = os.path.join(UPLOAD_FOLDER, temp_name)
+        file.save(file_path)
+
+        extracted_text = extract_text(file_path)
+        if _is_ocr_error_text(extracted_text):
+            return jsonify({
+                "ok": False,
+                "error": extracted_text if extracted_text and extracted_text.strip() else "No readable text found.",
+            }), 422
+
+        detected_dates, detected_expiry_date = _extract_dates_from_text(extracted_text)
+        return jsonify({
+            "ok": True,
+            "extracted_text": extracted_text,
+            "detected_dates": detected_dates,
+            "expiry_date": detected_expiry_date,
+        })
+    except Exception as error:
+        app.logger.exception("API OCR extraction failed")
+        return jsonify({"ok": False, "error": str(error)}), 500
+    finally:
+        if file_path and os.path.isfile(file_path):
+            os.remove(file_path)
+
 
 @app.route("/ocr_scanner", methods=["GET", "POST"])
 @login_required
@@ -1084,31 +1468,16 @@ def ocr_scanner():
             file.save(file_path)
             extracted_text = extract_text(file_path)
 
-            if not extracted_text or not extracted_text.strip():
+            if _is_ocr_error_text(extracted_text):
                 raise ValueError(
-                    "No readable text found. Please upload a clearer document."
+                    extracted_text.strip()
+                    if extracted_text and extracted_text.strip()
+                    else "No readable text found. Please upload a clearer document."
                 )
 
-        
-            
-
-            date_pattern = (
-                r"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{4}-\d{2}-\d{2})\b"
+            detected_dates, detected_expiry_date = _extract_dates_from_text(
+                extracted_text
             )
-            detected_dates = re.findall(date_pattern, extracted_text)
-            detected_expiry_date = ""
-
-            formats = ("%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d")
-            for raw_date in detected_dates:
-                for fmt in formats:
-                    try:
-                        parsed = datetime.strptime(raw_date, fmt).date()
-                        detected_expiry_date = parsed.isoformat()
-                        break
-                    except ValueError:
-                        continue
-                if detected_expiry_date:
-                    break
 
             return render_template(
                 "ocr_scanner.html",
@@ -1473,6 +1842,329 @@ def reports():
         expiring_soon=expiring_soon,
         valid=valid
     )
+
+
+# =========================================================
+# HELP & SUPPORT
+# =========================================================
+
+@app.route("/help_support", methods=["GET", "POST"])
+@login_required
+def help_support():
+    conn = get_db()
+    try:
+        user = conn.execute(
+            "SELECT first_name, last_name, email FROM users WHERE id = ?",
+            (session["user_id"],)
+        ).fetchone()
+
+        default_name = ""
+        default_email = ""
+        if user:
+            default_name = f"{user['first_name']} {user['last_name']}".strip()
+            default_email = user["email"] or ""
+
+        form_data = {
+            "name": default_name,
+            "email": default_email,
+            "subject": "",
+            "message": "",
+        }
+
+        if request.method == "POST":
+            if not validate_csrf():
+                abort(403)
+
+            name = request.form.get("name", "").strip()
+            email = request.form.get("email", "").strip().lower()
+            subject = request.form.get("subject", "").strip()
+            message = request.form.get("message", "").strip()
+
+            form_data = {
+                "name": name,
+                "email": email,
+                "subject": subject,
+                "message": message,
+            }
+
+            error_msg = None
+            if not all([name, email, subject, message]):
+                error_msg = "Please fill in all required support fields."
+            elif len(name) < 2 or len(name) > 100:
+                error_msg = "Name must be between 2 and 100 characters."
+            elif not EMAIL_PATTERN.fullmatch(email):
+                error_msg = "Please enter a valid email address."
+            elif len(subject) < 3 or len(subject) > 150:
+                error_msg = "Subject must be between 3 and 150 characters."
+            elif len(message) < 10 or len(message) > 2000:
+                error_msg = "Message must be between 10 and 2000 characters."
+
+            if error_msg:
+                flash(error_msg, "danger")
+            else:
+                created_at = datetime.now(TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
+                conn.execute("""
+                    INSERT INTO support_messages
+                        (user_id, name, email, subject, message, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (
+                    session["user_id"], name, email, subject, message, created_at
+                ))
+                conn.commit()
+                flash(
+                    "Your support message has been submitted successfully! We will respond soon.",
+                    "success",
+                )
+                return redirect(url_for("help_support"))
+
+        support_history = conn.execute("""
+            SELECT id, subject, message, created_at
+            FROM support_messages
+            WHERE user_id = ?
+            ORDER BY id DESC
+            LIMIT 10
+        """, (session["user_id"],)).fetchall()
+    finally:
+        conn.close()
+
+    return render_template(
+        "help_support.html",
+        form_data=form_data,
+        support_history=support_history,
+    )
+
+
+# =========================================================
+# FEEDBACK
+# =========================================================
+
+@app.route("/feedback", methods=["GET", "POST"])
+@login_required
+def feedback():
+    form_data = {
+        "rating": "",
+        "category": "",
+        "message": "",
+        "suggestions": "",
+    }
+
+    conn = get_db()
+    try:
+        if request.method == "POST":
+            if not validate_csrf():
+                abort(403)
+
+            raw_rating = request.form.get("rating", "").strip()
+            category = request.form.get("category", "").strip()
+            message = request.form.get("message", "").strip()
+            suggestions = request.form.get("suggestions", "").strip()
+
+            form_data = {
+                "rating": raw_rating,
+                "category": category,
+                "message": message,
+                "suggestions": suggestions,
+            }
+
+            try:
+                rating = int(raw_rating)
+            except ValueError:
+                rating = 0
+
+            error_msg = None
+            if rating < 1 or rating > 5:
+                error_msg = "Please select a star rating between 1 and 5."
+            elif category not in FEEDBACK_CATEGORIES:
+                error_msg = "Please select a valid feedback category."
+            elif len(message) < 5 or len(message) > 2000:
+                error_msg = "Feedback message must be between 5 and 2000 characters."
+            elif len(suggestions) > 2000:
+                error_msg = "Suggestions cannot exceed 2000 characters."
+
+            if error_msg:
+                flash(error_msg, "danger")
+            else:
+                created_at = datetime.now(TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
+                conn.execute("""
+                    INSERT INTO feedback
+                        (user_id, rating, category, message, suggestions, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, 'Pending', ?)
+                """, (
+                    session["user_id"],
+                    rating,
+                    category,
+                    message,
+                    suggestions,
+                    created_at,
+                ))
+                conn.commit()
+                flash(
+                    "Thank you for your feedback! Your response has been recorded.",
+                    "success",
+                )
+                return redirect(url_for("feedback"))
+
+        stats_row = conn.execute("""
+            SELECT COUNT(*) AS total_reviews, AVG(rating) AS avg_rating
+            FROM feedback
+        """).fetchone()
+
+        total_reviews = int(stats_row["total_reviews"] or 0) if stats_row else 0
+        avg_rating = (
+            round(float(stats_row["avg_rating"]), 1)
+            if stats_row and stats_row["avg_rating"] is not None
+            else 0.0
+        )
+
+        my_feedback = conn.execute("""
+            SELECT id, rating, category, message, suggestions, status, created_at
+            FROM feedback
+            WHERE user_id = ?
+            ORDER BY id DESC
+        """, (session["user_id"],)).fetchall()
+    finally:
+        conn.close()
+
+    return render_template(
+        "feedback.html",
+        categories=FEEDBACK_CATEGORIES,
+        form_data=form_data,
+        total_reviews=total_reviews,
+        avg_rating=avg_rating,
+        my_feedback=my_feedback,
+    )
+
+
+# =========================================================
+# ADMIN FEEDBACK MANAGEMENT
+# =========================================================
+
+@app.route("/admin/feedback")
+@login_required
+@admin_required
+def admin_feedback():
+    selected_category = request.args.get("category", "All").strip()
+    if selected_category not in FEEDBACK_CATEGORIES:
+        selected_category = "All"
+
+    conn = get_db()
+    try:
+        if selected_category == "All":
+            feedback_list = conn.execute("""
+                SELECT
+                    f.id,
+                    f.rating,
+                    f.category,
+                    f.message,
+                    f.suggestions,
+                    f.status,
+                    f.created_at,
+                    u.first_name,
+                    u.last_name,
+                    u.email
+                FROM feedback AS f
+                JOIN users AS u ON f.user_id = u.id
+                ORDER BY f.id DESC
+            """).fetchall()
+        else:
+            feedback_list = conn.execute("""
+                SELECT
+                    f.id,
+                    f.rating,
+                    f.category,
+                    f.message,
+                    f.suggestions,
+                    f.status,
+                    f.created_at,
+                    u.first_name,
+                    u.last_name,
+                    u.email
+                FROM feedback AS f
+                JOIN users AS u ON f.user_id = u.id
+                WHERE f.category = ?
+                ORDER BY f.id DESC
+            """, (selected_category,)).fetchall()
+
+        summary = conn.execute("""
+            SELECT
+                COUNT(*) AS total_count,
+                AVG(rating) AS avg_rating,
+                SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) AS pending_count,
+                SUM(CASE WHEN status = 'Reviewed' THEN 1 ELSE 0 END) AS reviewed_count
+            FROM feedback
+        """).fetchone()
+    finally:
+        conn.close()
+
+    total_count = int(summary["total_count"] or 0) if summary else 0
+    avg_rating = (
+        round(float(summary["avg_rating"]), 1)
+        if summary and summary["avg_rating"] is not None
+        else 0.0
+    )
+    pending_count = int(summary["pending_count"] or 0) if summary else 0
+    reviewed_count = int(summary["reviewed_count"] or 0) if summary else 0
+
+    return render_template(
+        "admin_feedback.html",
+        feedback_list=feedback_list,
+        categories=FEEDBACK_CATEGORIES,
+        selected_category=selected_category,
+        total_count=total_count,
+        avg_rating=avg_rating,
+        pending_count=pending_count,
+        reviewed_count=reviewed_count,
+    )
+
+
+@app.route("/admin/feedback/review/<int:feedback_id>", methods=["POST"])
+@login_required
+@admin_required
+def review_feedback(feedback_id):
+    if not validate_csrf():
+        abort(403)
+
+    selected_category = request.form.get("category", "All").strip()
+    if selected_category not in FEEDBACK_CATEGORIES:
+        selected_category = "All"
+
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE feedback SET status = 'Reviewed' WHERE id = ?",
+            (feedback_id,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flash("Feedback marked as reviewed.", "success")
+    return redirect(url_for("admin_feedback", category=selected_category))
+
+
+@app.route("/admin/feedback/delete/<int:feedback_id>", methods=["POST"])
+@login_required
+@admin_required
+def delete_feedback(feedback_id):
+    if not validate_csrf():
+        abort(403)
+
+    selected_category = request.form.get("category", "All").strip()
+    if selected_category not in FEEDBACK_CATEGORIES:
+        selected_category = "All"
+
+    conn = get_db()
+    try:
+        conn.execute(
+            "DELETE FROM feedback WHERE id = ?",
+            (feedback_id,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flash("Feedback deleted successfully.", "success")
+    return redirect(url_for("admin_feedback", category=selected_category))
 
 
 # =========================================================

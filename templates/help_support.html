@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DocuAlert | Help &amp; Support</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --orange: #f06432;
+            --orange-dark: #d94d20;
+            --light-orange: #fff0e9;
+            --dark: #292929;
+            --muted: #6c757d;
+        }
+
+        body {
+            background: #f7f7f8;
+            font-family: Arial, sans-serif;
+            margin: 0;
+        }
+
+        .sidebar {
+            width: 250px;
+            height: 100vh;
+            position: fixed;
+            background: white;
+            padding: 25px 17px;
+            border-right: 1px solid #eee;
+            overflow-y: auto;
+        }
+
+        .logo {
+            color: var(--orange);
+            font-size: 25px;
+            font-weight: bold;
+            margin-bottom: 35px;
+        }
+
+        .nav-title {
+            font-size: 11px;
+            color: #aaa;
+            margin: 25px 10px 12px;
+            font-weight: bold;
+        }
+
+        .sidebar a {
+            display: block;
+            padding: 12px 14px;
+            margin: 5px 0;
+            text-decoration: none;
+            color: #555;
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        .sidebar a i {
+            margin-right: 12px;
+            font-size: 17px;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active {
+            background: var(--light-orange);
+            color: var(--orange);
+        }
+
+        .main {
+            margin-left: 250px;
+            padding: 28px;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .avatar {
+            background: var(--light-orange);
+            color: var(--orange);
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-weight: bold;
+        }
+
+        .hero-banner {
+            background: linear-gradient(110deg, #f06432, #ff8957);
+            color: white;
+            border-radius: 16px;
+            padding: 28px;
+            margin-bottom: 24px;
+        }
+
+        .hero-banner h2 {
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .section-card {
+            background: white;
+            border-radius: 14px;
+            padding: 24px;
+            border: 1px solid #eee;
+            margin-bottom: 22px;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--dark);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title i {
+            color: var(--orange);
+        }
+
+        .guide-card {
+            background: #fffaf7;
+            border: 1px solid #ffe0d1;
+            border-radius: 12px;
+            padding: 18px;
+            height: 100%;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .guide-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(240, 100, 50, 0.1);
+        }
+
+        .guide-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: var(--light-orange);
+            color: var(--orange);
+            display: grid;
+            place-items: center;
+            font-size: 20px;
+            margin-bottom: 12px;
+        }
+
+        .guide-card h6 {
+            font-weight: bold;
+            color: var(--dark);
+            margin-bottom: 8px;
+        }
+
+        .guide-card ol,
+        .guide-card ul {
+            padding-left: 18px;
+            margin-bottom: 0;
+            font-size: 13.5px;
+            color: #4b5563;
+            line-height: 1.65;
+        }
+
+        .accordion-button:not(.collapsed) {
+            background-color: var(--light-orange);
+            color: var(--orange-dark);
+            font-weight: 600;
+            box-shadow: none;
+        }
+
+        .accordion-button:focus {
+            box-shadow: 0 0 0 0.2rem rgba(240, 100, 50, 0.2);
+            border-color: var(--orange);
+        }
+
+        .trouble-item {
+            border-left: 4px solid var(--orange);
+            background: #fff9f5;
+            padding: 14px 16px;
+            border-radius: 0 10px 10px 0;
+            margin-bottom: 12px;
+        }
+
+        .trouble-item h6 {
+            font-weight: bold;
+            margin-bottom: 4px;
+            color: #9a3412;
+        }
+
+        .orange-btn {
+            background: var(--orange);
+            color: white;
+            border: none;
+            padding: 11px 22px;
+            border-radius: 9px;
+            font-weight: 600;
+        }
+
+        .orange-btn:hover {
+            background: var(--orange-dark);
+            color: white;
+        }
+
+        .form-control:focus {
+            border-color: var(--orange);
+            box-shadow: 0 0 0 0.2rem rgba(240, 100, 50, 0.2);
+        }
+
+        .ticket-item {
+            border: 1px solid #f3e4dc;
+            background: #fffdfb;
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 10px;
+        }
+
+        @media(max-width: 850px) {
+            .sidebar {
+                width: 70px;
+                padding: 20px 8px;
+            }
+
+            .sidebar .logo {
+                font-size: 0;
+            }
+
+            .sidebar a {
+                text-align: center;
+                font-size: 0;
+            }
+
+            .sidebar a i {
+                font-size: 20px;
+                margin: 0;
+            }
+
+            .nav-title {
+                display: none;
+            }
+
+            .main {
+                margin-left: 70px;
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="logo">
+        <i class="bi bi-shield-check"></i> DocuAlert
+    </div>
+
+    <div class="nav-title">MAIN MENU</div>
+
+    <a href="{{ url_for('dashboard') }}">
+        <i class="bi bi-grid"></i> Dashboard
+    </a>
+
+    <a href="{{ url_for('my_documents') }}">
+        <i class="bi bi-folder2-open"></i> My Documents
+    </a>
+
+    <a href="{{ url_for('add_document') }}">
+        <i class="bi bi-cloud-upload"></i> Upload Documents
+    </a>
+
+    <a href="{{ url_for('expiry_calendar') }}">
+        <i class="bi bi-calendar-event"></i> Expiry Calendar
+    </a>
+
+    <a href="{{ url_for('renewal_history') }}">
+        <i class="bi bi-clock-history"></i> Renewal History
+    </a>
+
+    <div class="nav-title">SMART FEATURES</div>
+
+    <a href="{{ url_for('ocr_scanner') }}">
+        <i class="bi bi-robot"></i> AI OCR Scanner
+    </a>
+
+    <a href="{{ url_for('family_members') }}">
+        <i class="bi bi-people"></i> Family Vault
+    </a>
+
+    <a href="{{ url_for('reports') }}">
+        <i class="bi bi-bar-chart"></i> Reports &amp; Analytics
+    </a>
+
+    <div class="nav-title">SUPPORT</div>
+
+    <a href="{{ url_for('help_support') }}" class="active">
+        <i class="bi bi-question-circle"></i> Help &amp; Support
+    </a>
+
+    <a href="{{ url_for('feedback') }}">
+        <i class="bi bi-star"></i> Feedback
+    </a>
+
+    {% if is_current_user_admin() %}
+    <a href="{{ url_for('admin_feedback') }}">
+        <i class="bi bi-shield-lock"></i> Admin Feedback
+    </a>
+    {% endif %}
+
+    <div class="nav-title">ACCOUNT</div>
+
+    <a href="{{ url_for('logout') }}">
+        <i class="bi bi-box-arrow-right"></i> Logout
+    </a>
+</div>
+
+<div class="main">
+    <div class="topbar">
+        <div>
+            <h4 class="fw-bold mb-1">Help &amp; Support</h4>
+            <small class="text-secondary">
+                Guides, troubleshooting tips, FAQs, and direct support
+            </small>
+        </div>
+
+        <div class="profile">
+            <div class="avatar">
+                {{ session.get('user_name', 'U')[0]|upper }}
+            </div>
+            <div>
+                <strong>{{ session.get('user_name', 'User') }}</strong>
+                <div class="text-secondary small">DocuAlert Member</div>
+            </div>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category if category in ['success', 'danger', 'warning', 'info'] else 'info' }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="hero-banner">
+        <h2><i class="bi bi-life-preserver me-2"></i>How can we help you today?</h2>
+        <p class="mb-3">
+            Learn how to organize documents, scan expiry dates with AI OCR, configure smart reminders, and reach our support team.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="#guides" class="btn btn-light fw-bold text-dark">
+                <i class="bi bi-book"></i> User Guides
+            </a>
+            <a href="#faqs" class="btn btn-outline-light fw-bold">
+                <i class="bi bi-patch-question"></i> Browse FAQs
+            </a>
+            <a href="#contact-support" class="btn btn-outline-light fw-bold">
+                <i class="bi bi-envelope"></i> Contact Support
+            </a>
+        </div>
+    </div>
+
+    <!-- STEP-BY-STEP FEATURE GUIDES -->
+    <div class="section-card" id="guides">
+        <div class="section-title">
+            <i class="bi bi-compass"></i> Step-by-Step Feature Guides
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-6 col-xl-4">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-person-check"></i></div>
+                    <h6>1. How to Register &amp; Log In</h6>
+                    <ol>
+                        <li>Open <strong>Create Account</strong> on the login page.</li>
+                        <li>Enter your full name, email, 10-digit phone number, and a password (8+ characters).</li>
+                        <li>Sign in with your email and password. Keep <strong>Remember me</strong> checked to stay logged in for 30 days.</li>
+                        <li>Use <strong>Forgot Password?</strong> anytime to verify an OTP and reset your password.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-xl-4">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-cloud-upload"></i></div>
+                    <h6>2. How to Upload Documents</h6>
+                    <ol>
+                        <li>Click <strong>Upload Documents</strong> in the sidebar.</li>
+                        <li>Enter the document name, category (e.g., Passport, License, Insurance), and expiry date.</li>
+                        <li>Optionally assign the document to a Family Vault member.</li>
+                        <li>Attach a PDF, PNG, JPG, or JPEG file (up to 10 MB) and submit.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-xl-4">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-robot"></i></div>
+                    <h6>3. How to Use the AI OCR Scanner</h6>
+                    <ol>
+                        <li>Open <strong>AI OCR Scanner</strong> from the sidebar or dashboard.</li>
+                        <li>Upload a clear photo or PDF of your document.</li>
+                        <li>DocuAlert extracts readable text and automatically detects candidate expiry dates.</li>
+                        <li>Review or adjust the detected date and click save to store it directly in <strong>My Documents</strong>.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-xl-4">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-bell"></i></div>
+                    <h6>4. How to Set Expiry Reminders</h6>
+                    <ol>
+                        <li>While adding a document, enable the <strong>Email Reminder</strong> option.</li>
+                        <li>Select reminder intervals: <strong>30, 15, 7, or 1 day(s)</strong> before expiry.</li>
+                        <li>DocuAlert runs automated daily checks at 9:00 AM IST and emails your registered address.</li>
+                        <li>You can also track upcoming deadlines visually on the <strong>Expiry Calendar</strong>.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-xl-4">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-people"></i></div>
+                    <h6>5. How to Manage Family Vault</h6>
+                    <ol>
+                        <li>Click <strong>Family Vault</strong> in the sidebar.</li>
+                        <li>Add family members with their name and relationship (Father, Mother, Spouse, etc.).</li>
+                        <li>Assign documents to a family member when uploading so ownership is clearly shown in <strong>My Documents</strong>.</li>
+                        <li>Removing a member keeps their documents safely in your account without deleting files.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-xl-4">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-clock-history"></i></div>
+                    <h6>6. How to View Renewal History</h6>
+                    <ol>
+                        <li>Go to <strong>My Documents</strong> and click <strong>Renew</strong> on any document.</li>
+                        <li>Enter the new expiry date (must be later than the current expiry date).</li>
+                        <li>Open <strong>Renewal History</strong> from the sidebar to see old expiry dates, new expiry dates, and renewal dates.</li>
+                        <li>Reminder tracking resets automatically for the new expiry date.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="guide-card">
+                    <div class="guide-icon"><i class="bi bi-bar-chart-line"></i></div>
+                    <h6>7. How to View Reports &amp; Download Documents</h6>
+                    <ul>
+                        <li><strong>Reports &amp; Analytics:</strong> Open <strong>Reports &amp; Analytics</strong> in the sidebar to view live counts of Total, Valid, Expiring Soon, and Expired documents plus category-wise breakdowns. Use your browser's Print / Save as PDF (`Ctrl+P`) to export a report snapshot.</li>
+                        <li><strong>Download Original Files:</strong> Open <strong>My Documents</strong> and click the <strong>Download</strong> button on any document card to download the original uploaded PDF or image.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FREQUENTLY ASKED QUESTIONS -->
+    <div class="section-card" id="faqs">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div class="section-title mb-0">
+                <i class="bi bi-patch-question"></i> Frequently Asked Questions (FAQs)
+            </div>
+            <input type="search"
+                   id="faqSearch"
+                   class="form-control"
+                   style="max-width: 280px;"
+                   placeholder="Search FAQs...">
+        </div>
+
+        <div class="accordion" id="faqAccordion">
+            <div class="accordion-item faq-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                        Which file formats and sizes are supported when uploading documents?
+                    </button>
+                </h2>
+                <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        DocuAlert supports <strong>PDF, PNG, JPG, and JPEG</strong> files up to <strong>10 MB</strong> per document.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item faq-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                        Why didn't the AI OCR Scanner detect my expiry date automatically?
+                    </button>
+                </h2>
+                <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Blurry photos, low contrast, rotated scans, or non-standard date text can reduce OCR accuracy. Upload a sharp, well-lit image or PDF, or manually enter the exact expiry date before saving.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item faq-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                        When are expiry reminder emails sent?
+                    </button>
+                </h2>
+                <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Reminders are checked daily at <strong>9:00 AM IST</strong> for every document with Email Reminder enabled, matching your chosen intervals (30, 15, 7, and 1 day before expiry).
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item faq-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                        What happens to documents when I delete a Family Vault member?
+                    </button>
+                </h2>
+                <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Your documents remain safely stored in <strong>My Documents</strong>; only the family member link is cleared so nothing is accidentally lost.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item faq-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq5">
+                        How do I reset my password if I forget it?
+                    </button>
+                </h2>
+                <div id="faq5" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Click <strong>Forgot Password?</strong> on the login page, enter your registered email address, verify the 6-digit OTP sent to your email (valid for 5 minutes), and choose a new password.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TROUBLESHOOTING -->
+    <div class="section-card" id="troubleshooting">
+        <div class="section-title">
+            <i class="bi bi-tools"></i> Troubleshooting
+        </div>
+
+        <div class="trouble-item">
+            <h6>Not receiving OTP or reminder emails?</h6>
+            <p class="mb-0 small text-secondary">
+                Check your Spam or Promotions folder, confirm you entered your registered email address, and wait 60 seconds before requesting another OTP. If you host DocuAlert yourself, verify that email settings (`BREVO_API_KEY` / `RESEND_API_KEY` or `GMAIL_ADDRESS` &amp; `GMAIL_APP_PASSWORD`) are configured on the server.
+            </p>
+        </div>
+
+        <div class="trouble-item">
+            <h6>Upload fails or shows "File is too large"?</h6>
+            <p class="mb-0 small text-secondary">
+                Ensure the file is 10 MB or smaller and uses `.pdf`, `.png`, `.jpg`, or `.jpeg`. Compress large scans before uploading.
+            </p>
+        </div>
+
+        <div class="trouble-item">
+            <h6>OCR returns "No readable text found"?</h6>
+            <p class="mb-0 small text-secondary">
+                Make sure the document text is horizontal, well-lit, and not cropped or blurred. For handwritten notes or dark photos, use <strong>Upload Documents</strong> to enter details manually.
+            </p>
+        </div>
+
+        <div class="trouble-item mb-0">
+            <h6>Session logs out after closing the browser?</h6>
+            <p class="mb-0 small text-secondary">
+                On the login screen, ensure <strong>Remember me</strong> is checked so your session persists for up to 30 days, and verify browser cookies are enabled.
+            </p>
+        </div>
+    </div>
+
+    <!-- CONTACT SUPPORT FORM + RECENT REQUESTS -->
+    <div class="row g-4" id="contact-support">
+        <div class="col-lg-7">
+            <div class="section-card h-100 mb-0">
+                <div class="section-title">
+                    <i class="bi bi-envelope-paper"></i> Contact Support
+                </div>
+                <p class="text-secondary small mb-3">
+                    Still need help? Send a message to the DocuAlert support team and we will follow up via email.
+                </p>
+
+                <form method="POST" action="{{ url_for('help_support') }}" id="supportForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Full Name</label>
+                            <input type="text"
+                                   name="name"
+                                   class="form-control"
+                                   value="{{ form_data.name }}"
+                                   minlength="2"
+                                   maxlength="100"
+                                   placeholder="Your name"
+                                   required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Email Address</label>
+                            <input type="email"
+                                   name="email"
+                                   class="form-control"
+                                   value="{{ form_data.email }}"
+                                   placeholder="you@example.com"
+                                   required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Subject</label>
+                            <input type="text"
+                                   name="subject"
+                                   class="form-control"
+                                   value="{{ form_data.subject }}"
+                                   minlength="3"
+                                   maxlength="150"
+                                   placeholder="Brief summary of your issue"
+                                   required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Message</label>
+                            <textarea name="message"
+                                      rows="5"
+                                      class="form-control"
+                                      minlength="10"
+                                      maxlength="2000"
+                                      placeholder="Describe the issue or question in detail..."
+                                      required>{{ form_data.message }}</textarea>
+                        </div>
+
+                        <div class="col-12">
+                            <button type="submit" class="orange-btn" id="supportSubmitBtn">
+                                <i class="bi bi-send"></i> Submit Support Request
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="section-card h-100 mb-0">
+                <div class="section-title">
+                    <i class="bi bi-chat-square-text"></i> Your Recent Support Requests
+                </div>
+
+                {% if support_history %}
+                    {% for ticket in support_history %}
+                    <div class="ticket-item">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <strong class="text-dark">{{ ticket['subject'] }}</strong>
+                            <span class="badge rounded-pill" style="background: var(--light-orange); color: var(--orange);">
+                                Sent
+                            </span>
+                        </div>
+                        <p class="text-secondary small mt-2 mb-1">{{ ticket['message'] }}</p>
+                        <small class="text-muted">
+                            <i class="bi bi-clock"></i> {{ ticket['created_at'] }}
+                        </small>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-inbox" style="font-size: 38px; color: var(--orange);"></i>
+                        <p class="mt-2 mb-0 small">
+                            You haven't submitted any support messages yet.
+                        </p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+    const faqSearch = document.getElementById("faqSearch");
+    const faqItems = document.querySelectorAll(".faq-item");
+
+    if (faqSearch) {
+        faqSearch.addEventListener("input", function () {
+            const query = faqSearch.value.trim().toLowerCase();
+            faqItems.forEach(function (item) {
+                const text = item.textContent.toLowerCase();
+                item.style.display = text.includes(query) ? "" : "none";
+            });
+        });
+    }
+})();
+</script>
+<script src="{{ url_for('static', filename='language.js') }}"></script>
+</body>
+</html>

@@ -352,6 +352,22 @@
         <i class="bi bi-bar-chart"></i> Reports & Analytics
     </a>
 
+    <div class="nav-title">SUPPORT</div>
+
+    <a href="{{ url_for('help_support') }}">
+        <i class="bi bi-question-circle"></i> Help &amp; Support
+    </a>
+
+    <a href="{{ url_for('feedback') }}">
+        <i class="bi bi-star"></i> Feedback
+    </a>
+
+    {% if is_current_user_admin() %}
+    <a href="{{ url_for('admin_feedback') }}">
+        <i class="bi bi-shield-lock"></i> Admin Feedback
+    </a>
+    {% endif %}
+
     <div class="nav-title">ACCOUNT</div>
 
     <a href="{{ url_for('logout') }}">
@@ -720,9 +736,7 @@
 </div>
 
 <!-- JAVASCRIPT -->
-
-
-
+<script>
 // EXPIRY CHART
 
 new Chart(document.getElementById("expiryChart"), {

@@ -77,7 +77,12 @@ def extract_text(file_path):
 
                     page = pdf.load_page(page_number)
 
-                    # Convert PDF page into image
+                    direct_text = page.get_text().strip()
+                    if direct_text:
+                        extracted_text.append(direct_text)
+                        continue
+
+                    # Convert scanned PDF page into image for Tesseract OCR
                     pix = page.get_pixmap(
                         matrix=pymupdf.Matrix(2, 2),
                         colorspace=pymupdf.csRGB,
@@ -125,4 +130,4 @@ def extract_text(file_path):
         return "OCR Error: Unable to read the uploaded document."
 
     except Exception as error:
-        return "OCR Error: {str(error)}"
+        return f"OCR Error: {str(error)}"
