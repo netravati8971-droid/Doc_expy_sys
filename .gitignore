@@ -14,3 +14,5 @@ uploads_backup/
 *.lnk
 .env
 __pycache__/
+
+uploads_backup_before_migration/
