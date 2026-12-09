@@ -7,3 +7,10 @@ venv/
 database.db
 uploads/*
 !uploads/.gitkeep
+Videos - Shortcut.lnk
+database_backup.db
+uploads_backup/
+*.db
+*.lnk
+.env
+__pycache__/
